@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.12] — 2026-12-06
+
+### Changed
+- Migrated frontend to SvelteKit 3 (`@sveltejs/kit` 3.5.0, `@sveltejs/adapter-static` 4.0.1): moved SvelteKit config into `frontend/vite.config.ts` (removing `svelte.config.js`), migrated `$lib/` imports to `#lib/` subpath imports, and migrated `$app/stores` to `$app/state`.
+- Updated dependencies across the stack (`bun-pty` 0.6, `croner` 11, `dotenv` 18, `http-graceful-shutdown` 4, `type-fest` 6, `svelte` 5.60, `vite` 8.4, `eslint` 10.16, and others) and bumped Docker/Dagger base images to `oven/bun:1.4.4-debian`.
+- Streamlined GitHub Actions CI: switched to `oven-sh/setup-bun` with dependency caching, added `build:frontend` and backend `tsc --noEmit` to PR checks, replaced QEMU `arm64` emulation with native `amd64`/`arm64` matrix builds and manifest merging, stripped unused `node-gyp`/C++ toolchains from Docker and Dagger builds, and migrated Dependabot to native `bun` ecosystem support.
+
+### Fixed
+- `bun run reset-password` now masks password input with `*` in interactive terminals instead of echoing clear text, and handles backspace/Ctrl+C properly.
+- Fixed nullable field handling in `backend/agent-maintenance.ts` network inspection (`tsc --noEmit`).
+
 ## [0.5.6] — 2026-06-24
 
 ### Fixed
