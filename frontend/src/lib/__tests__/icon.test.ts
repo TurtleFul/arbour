@@ -7,6 +7,7 @@ describe("getIconHtml", () => {
         expect(html).toContain("<svg");
         expect(html).toContain("svg-inline--fa");
         expect(html).toContain("fa-arrow-up");
+        expect(getIconHtml("compress")).toContain("<svg");
     });
 
     test("returns empty string for an unknown icon", () => {

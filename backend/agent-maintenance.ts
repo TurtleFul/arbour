@@ -126,8 +126,11 @@ export class AgentMaintenance {
                     if (!defaultNetworks.has(networkInfo.Name)) {
                         const inspectRes = await exec("docker", [ "network", "inspect", "--format", "json", networkInfo.ID ]);
 
-                        if (inspectRes.stdout) {
-                            inspectData = JSON.parse(inspectRes.stdout)[0];
+                        if (inspectRes.exitCode === 0 && inspectRes.stdout) {
+                            const parsed = JSON.parse(inspectRes.stdout);
+                            if (Array.isArray(parsed) && parsed[0]) {
+                                inspectData = parsed[0];
+                            }
                         }
                     }
 
@@ -140,7 +143,7 @@ export class AgentMaintenance {
                             Driver: networkInfo.Driver,
                             Scope: networkInfo.Scope
                         },
-                        dangling: Object.keys(inspectData.Containers).length === 0,
+                        dangling: Object.keys(inspectData?.Containers ?? {}).length === 0,
                         danglingLabel: "dangling",
                         excludedActions: []
                     });
@@ -190,8 +193,11 @@ export class AgentMaintenance {
                     let inspectData = {
                         CreatedAt: ""
                     };
-                    if (inspectRes.stdout) {
-                        inspectData = JSON.parse(inspectRes.stdout)[0];
+                    if (inspectRes.exitCode === 0 && inspectRes.stdout) {
+                        const parsed = JSON.parse(inspectRes.stdout);
+                        if (Array.isArray(parsed) && parsed[0]) {
+                            inspectData = parsed[0];
+                        }
                     }
 
                     volumeData.data.push({
@@ -224,7 +230,8 @@ export class AgentMaintenance {
             throw new Error(`No inspect data for network ${networkId}`);
         }
 
-        const raw = JSON.parse(res.stdout)[0] as {
+        const parsed = JSON.parse(res.stdout);
+        const raw = (Array.isArray(parsed) ? parsed[0] : undefined) as {
             Id?: string;
             Name?: string;
             Driver?: string;
@@ -232,8 +239,12 @@ export class AgentMaintenance {
             Internal?: boolean;
             EnableIPv6?: boolean;
             IPAM?: { Config?: { Subnet?: string; Gateway?: string }[] };
-            Containers?: Record<string, { Name: string; IPv4Address: string; IPv6Address: string; MacAddress: string }>;
-        };
+            Containers?: Record<string, { Name: string; IPv4Address: string; IPv6Address: string; MacAddress: string }> | null;
+        } | undefined;
+
+        if (!raw) {
+            throw new Error(`No inspect data for network ${networkId}`);
+        }
 
         const subnets = (raw.IPAM?.Config ?? []).map((c) => ({
             subnet: c.Subnet ?? "",
@@ -336,12 +347,15 @@ export class AgentMaintenance {
         let byteSize = parseFloat(sizeStr);
 
         if (byteSize) {
-            if (sizeStr.endsWith("KB")) {
+            const upper = sizeStr.trim().toUpperCase();
+            if (upper.endsWith("KB")) {
                 byteSize = byteSize * 1024;
-            } else if (sizeStr.endsWith("MB")) {
+            } else if (upper.endsWith("MB")) {
                 byteSize = byteSize * 1024 * 1024;
-            } else if (sizeStr.endsWith("GB")) {
+            } else if (upper.endsWith("GB")) {
                 byteSize = byteSize * 1024 * 1024 * 1024;
+            } else if (upper.endsWith("TB")) {
+                byteSize = byteSize * 1024 * 1024 * 1024 * 1024;
             }
         } else {
             byteSize = 0;

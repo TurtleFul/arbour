@@ -499,11 +499,11 @@ button, .btn {
 }
 
 .btn-danger {
-    color: var(--arbour-text-on-primary);
+    color: var(--arbour-text-on-danger);
     background-color: var(--arbour-danger);
     border-color: var(--arbour-danger);
     &:hover, &:active, &:focus, &.active {
-        color: var(--arbour-text-on-primary);
+        color: var(--arbour-text-on-danger);
         background-color: color-mix(in srgb, var(--arbour-danger) 85%, black);
         border-color: color-mix(in srgb, var(--arbour-danger) 85%, black);
     }
@@ -516,7 +516,7 @@ button, .btn {
 }
 
 .btn-dark {
-    color: white;
+    color: var(--arbour-text-on-header);
     background-color: var(--arbour-bg-header);
     border-color: var(--arbour-bg-header);
 }
@@ -781,9 +781,12 @@ dialog::backdrop {
     border: 1px solid transparent;
     border-radius: var(--arbour-radius);
 
-    &.bg-info, &.bg-warning, &.bg-danger, &.bg-maintenance, &.bg-light {
+    &.bg-info, &.bg-light {
         color: var(--arbour-text-on-primary);
     }
+    &.bg-warning { color: var(--arbour-text-on-warning); }
+    &.bg-danger { color: var(--arbour-text-on-danger); }
+    &.bg-maintenance { color: var(--arbour-text-on-maintenance); }
 }
 
 .alert-success {
@@ -805,7 +808,7 @@ dialog::backdrop {
 }
 
 .alert-danger {
-    color: var(--arbour-text-on-primary);
+    color: var(--arbour-text-on-danger);
     background-color: var(--arbour-danger);
     border-color: var(--arbour-danger);
 }

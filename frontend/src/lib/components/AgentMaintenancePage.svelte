@@ -105,7 +105,7 @@ setContext(AGENT_CONTEXT, {
 <div class="shadow-box big-padding mt-3">
     <div class="tabs">
         {#each Object.values(DockerArtefactInfos) as info (info.name)}
-            <button class="tab artefact-tab me-2" class:active-artefact-tab={activeTab === info.name}
+            <button class={[ "tab artefact-tab me-2", { "active-artefact-tab": activeTab === info.name }]}
                 onclick={() => (activeTab = info.name)}>
                 {$tn(info.name, 2)}
             </button>

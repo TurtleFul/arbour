@@ -138,4 +138,18 @@ describe("Settings.getSettings / Settings.setSettings", () => {
         const result = await Settings.getSettings("general");
         expect(result.theme).toBe("dark");
     });
+
+    test("never exposes or overwrites jwtSecret via general settings", async () => {
+        const db = getDb();
+        db.$client.run("INSERT INTO setting (key, value, type) VALUES ('jwtSecret', 'super-secret', 'general')");
+
+        const general = await Settings.getSettings("general");
+        expect(general).not.toHaveProperty("jwtSecret");
+
+        await Settings.setSettings("general", { jwtSecret: "attacker-secret",
+            theme: "dark" });
+        const row = db.$client.query("SELECT value FROM setting WHERE key = 'jwtSecret'").get() as { value: string };
+        expect(row.value).toBe("super-secret");
+        expect((await Settings.getSettings("general")).theme).toBe("dark");
+    });
 });

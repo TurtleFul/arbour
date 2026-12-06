@@ -29,25 +29,59 @@ export class AgentManager {
         return new Promise((resolve, reject) => {
             if (url === "") {
                 reject(new Error("Invalid Arbour URL"));
+                return;
             }
 
-            let obj = new URL(url);
+            let obj : URL;
+            try {
+                obj = new URL(url);
+            } catch {
+                reject(new Error("Invalid Arbour URL"));
+                return;
+            }
+
             let endpoint = obj.host;
 
             if (!endpoint) {
                 reject(new Error("Invalid Arbour URL"));
+                return;
             }
 
             if (this.agentSocketList[endpoint]) {
                 reject(new Error("The Arbour URL already exists"));
+                return;
             }
 
             let client = io(url, {
                 reconnection: false,
+                timeout: 10_000,
                 extraHeaders: {
                     endpoint,
                 }
             });
+
+            let settled = false;
+            const timeout = setTimeout(() => {
+                if (!settled) {
+                    settled = true;
+                    client.disconnect();
+                    reject(new Error("Connection timed out"));
+                }
+            }, 10_000);
+
+            const finish = (err?: Error) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                clearTimeout(timeout);
+                client.disconnect();
+                if (err) {
+                    reject(err);
+                } else {
+                    resolve();
+                }
+            };
 
             client.on("connect", () => {
                 client.emit("login", {
@@ -55,21 +89,19 @@ export class AgentManager {
                     password: password,
                 }, (res : LooseObject) => {
                     if (res.ok) {
-                        resolve();
+                        finish();
                     } else {
-                        reject(new Error(res.msg));
+                        finish(new Error(res.msg));
                     }
-                    client.disconnect();
                 });
             });
 
             client.on("connect_error", (err) => {
                 if (err.message === "xhr poll error") {
-                    reject(new Error("Unable to connect to the Arbour instance"));
+                    finish(new Error("Unable to connect to the Arbour instance"));
                 } else {
-                    reject(err);
+                    finish(err);
                 }
-                client.disconnect();
             });
         });
     }
@@ -111,6 +143,7 @@ export class AgentManager {
             this.disconnect(endpoint);
             this.sendAgentList();
             delete this.agentSocketList[endpoint];
+            delete this.agentLoggedInList[endpoint];
         } else {
             throw new Error("Agent not found");
         }
@@ -191,6 +224,7 @@ export class AgentManager {
         });
 
         client.on("connect_error", (err) => {
+            this.agentLoggedInList[endpoint] = false;
             log.error("agent-manager", "Error from the socket server: " + endpoint);
             this.socket.emit("agentStatus", {
                 endpoint: endpoint,
@@ -199,6 +233,7 @@ export class AgentManager {
         });
 
         client.on("disconnect", () => {
+            this.agentLoggedInList[endpoint] = false;
             log.info("agent-manager", "Disconnected from the socket server: " + endpoint);
             this.socket.emit("agentStatus", {
                 endpoint: endpoint,

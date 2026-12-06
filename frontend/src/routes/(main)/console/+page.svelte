@@ -46,7 +46,8 @@ h1 { font-size: 2rem; margin: 0 0 1rem; }
     border: 1px solid var(--arbour-warning);
     border-radius: var(--arbour-radius-lg);
     padding: 1rem 1.25rem;
+    color: var(--arbour-text);
 }
-.alert h4 { font-size: 1rem; color: var(--arbour-text-on-warning); margin: 0 0 0.5rem; }
+.alert h4 { font-size: 1rem; color: var(--arbour-warning); margin: 0 0 0.5rem; }
 .alert p { margin: 0.25rem 0; font-size: 0.9rem; }
 </style>

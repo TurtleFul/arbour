@@ -16,7 +16,12 @@ class SettingsStore {
     loaded = $state(false);
 
     load() {
-        socketStore.getSocket().emit("getSettings", (res: { data: Settings }) => {
+        socketStore.getSocket().emit("getSettings", (res: SocketRes & { data?: Settings }) => {
+            if (!res.ok || !res.data) {
+                socketStore.toastRes(res);
+                this.loaded = true;
+                return;
+            }
             this.settings = res.data;
             if (this.settings.checkUpdate === undefined) {
                 this.settings.checkUpdate = true;
@@ -25,14 +30,14 @@ class SettingsStore {
         });
     }
 
-    save(callback?: () => void, currentPassword?: string) {
+    save(callback?: (res: SocketRes) => void, currentPassword?: string) {
         if (!this.#validate()) {
             return;
         }
         socketStore.getSocket().emit("setSettings", this.settings, currentPassword, (res: SocketRes) => {
             socketStore.toastRes(res);
             this.load();
-            callback?.();
+            callback?.(res);
         });
     }
 

@@ -13,7 +13,7 @@ import {
     faClone, faCertificate, faTerminal, faWarehouse, faHome,
     faRocket, faRotate, faCloudArrowDown, faArrowsRotate, faFileText,
     faFileImport, faChevronCircleRight, faChevronCircleDown,
-    faExpand, faBan, faClipboardList,
+    faExpand, faCompress, faBan, faClipboardList,
 } from "@fortawesome/free-solid-svg-icons";
 
 library.add(
@@ -29,7 +29,7 @@ library.add(
     faClone, faCertificate, faTerminal, faWarehouse, faHome,
     faRocket, faRotate, faCloudArrowDown, faArrowsRotate, faFileText,
     faFileImport, faChevronCircleRight, faChevronCircleDown,
-    faExpand, faBan, faClipboardList,
+    faExpand, faCompress, faBan, faClipboardList,
 );
 
 export function getIconHtml(name: string, extraClass = ""): string {

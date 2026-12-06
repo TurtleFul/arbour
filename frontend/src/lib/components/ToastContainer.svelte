@@ -34,15 +34,15 @@ import { fly } from "svelte/transition";
     gap: 0.75rem;
     padding: 0.85rem 1rem;
     border-radius: var(--arbour-radius);
-    color: #fff;
+    color: var(--arbour-text-on-primary);
     font-size: 0.9rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
     cursor: default;
 }
 
-.toast--success { background: color-mix(in srgb, var(--arbour-primary) 90%, #000); }
-.toast--error   { background: color-mix(in srgb, var(--arbour-danger)  90%, #000); }
-.toast--info    { background: color-mix(in srgb, var(--arbour-info)    90%, #000); }
+.toast--success { background: var(--arbour-primary); color: var(--arbour-text-on-primary); }
+.toast--error   { background: var(--arbour-danger);  color: var(--arbour-text-on-danger); }
+.toast--info    { background: var(--arbour-info);    color: var(--arbour-text-on-primary); }
 
 .toast__msg {
     flex: 1;

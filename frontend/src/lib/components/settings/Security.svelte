@@ -34,18 +34,23 @@ function savePassword() {
 
 function disableAuth() {
     settingsStore.settings.disableAuth = true;
-    settingsStore.save(() => {
-        password.currentPassword = "";
-        socketStore.username = null;
-        socketStore.socketIO.token = "autoLogin";
+    settingsStore.save((res) => {
+        if (res.ok) {
+            password.currentPassword = "";
+            socketStore.username = null;
+            socketStore.socketIO.token = "autoLogin";
+        }
     }, password.currentPassword);
 }
 
 function enableAuth() {
     settingsStore.settings.disableAuth = false;
-    settingsStore.save();
-    socketStore.storage().removeItem("token");
-    location.reload();
+    settingsStore.save((res) => {
+        if (res.ok) {
+            socketStore.storage().removeItem("token");
+            location.reload();
+        }
+    });
 }
 </script>
 
@@ -91,8 +96,7 @@ function enableAuth() {
                     <label for="repeat-new-password" class="form-label">{$t("Repeat New Password")}</label>
                     <input
                         id="repeat-new-password"
-                        class="form-control"
-                        class:is-invalid={invalidPassword}
+                        class={[ "form-control", { "is-invalid": invalidPassword }]}
                         bind:value={password.repeatNewPassword}
                         type="password"
                         autocomplete="new-password"

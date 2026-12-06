@@ -78,6 +78,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw e;
                 }
 
+                await server.autoUpdateManager.deleteSettings(stack.name);
                 server.sendStackList();
                 callbackResult({
                     ok: true,
@@ -572,6 +573,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 if (typeof stackName !== "string") {
                     throw new ValidationError("Stack name must be a string");
                 }
+                Stack.assertValidStackName(stackName, server.stacksDir);
 
                 const stack = await Stack.getStack(server, stackName, false);
 
@@ -579,10 +581,16 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Stack is already managed by Arbour");
                 }
 
-                const configFilePath = stack.configFilePath;
-                if (!configFilePath) {
+                const rawConfigFiles = stack.configFilePath;
+                if (!rawConfigFiles) {
                     throw new Error("Cannot determine compose file path for this stack");
                 }
+
+                const configFiles = rawConfigFiles.split(",").map((f) => f.trim()).filter(Boolean);
+                if (configFiles.length > 1) {
+                    throw new ValidationError("Importing multi-file compose stacks is not supported");
+                }
+                const configFilePath = configFiles[0];
 
                 const sourceDir = path.dirname(configFilePath);
                 const composeFileName = path.basename(configFilePath);

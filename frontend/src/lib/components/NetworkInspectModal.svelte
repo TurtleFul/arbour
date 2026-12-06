@@ -1,6 +1,7 @@
 <script lang="ts">
 import { t } from "svelte-i18n";
 import { socketStore } from "#lib/stores/socket.svelte";
+import { modal } from "#lib/attachments/modal";
 import Icon from "./Icon.svelte";
 import type { NetworkInspectData } from "../../../../common/types";
 
@@ -14,20 +15,36 @@ let {
     networkId: string;
 } = $props();
 
-let dialogEl: HTMLDialogElement;
 let loading = $state(false);
 let error = $state<string | null>(null);
 let data = $state<NetworkInspectData | null>(null);
 
 $effect(() => {
-    if (!dialogEl) {
-        return;
-    }
-    if (open) {
-        dialogEl.showModal();
-        fetchData();
+    const isOpen = open;
+    const ep = endpoint;
+    const id = networkId;
+    if (isOpen) {
+        let cancelled = false;
+        loading = true;
+        error = null;
+        data = null;
+
+        socketStore.emitAgent(ep, "getNetworkInspect", id, (res: { ok: boolean; data: NetworkInspectData; msg?: string }) => {
+            if (cancelled) {
+                return;
+            }
+            loading = false;
+            if (res.ok) {
+                data = res.data;
+            } else {
+                error = res.msg ?? "Failed to load network details";
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
     } else {
-        dialogEl.close();
         data = null;
         error = null;
     }
@@ -36,28 +53,13 @@ $effect(() => {
 function close() {
     open = false;
 }
-
-function fetchData() {
-    loading = true;
-    error = null;
-    data = null;
-
-    socketStore.emitAgent(endpoint, "getNetworkInspect", networkId, (res: { ok: boolean; data: NetworkInspectData; msg?: string }) => {
-        loading = false;
-        if (res.ok) {
-            data = res.data;
-        } else {
-            error = res.msg ?? "Failed to load network details";
-        }
-    });
-}
 </script>
 
 <dialog
-    bind:this={dialogEl}
+    {@attach modal(open)}
     onclose={() => (open = false)}
     onclick={(e) => {
-        if (e.target === dialogEl) {
+        if (e.target === e.currentTarget) {
             close();
         }
     }}

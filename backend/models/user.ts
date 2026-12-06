@@ -31,16 +31,17 @@ export class User {
         return new User(row);
     }
 
-    static async resetPassword(userID: number, newPassword: string) {
+    static async resetPassword(userID: number, newPassword: string): Promise<string> {
+        const hashed = generatePasswordHash(newPassword);
         getDb().update(userTable)
-            .set({ password: generatePasswordHash(newPassword) })
+            .set({ password: hashed })
             .where(eq(userTable.id, userID))
             .run();
+        return hashed;
     }
 
     async resetPassword(newPassword: string) {
-        await User.resetPassword(this.id, newPassword);
-        this.password = generatePasswordHash(newPassword);
+        this.password = await User.resetPassword(this.id, newPassword);
     }
 
     static createJWT(user: User, jwtSecret: string): string {

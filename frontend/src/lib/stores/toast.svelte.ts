@@ -7,6 +7,8 @@ export type Toast = {
     persistent: boolean;
 };
 
+let nextToastId = 0;
+
 class ToastStore {
     items = $state<Toast[]>([]);
 
@@ -23,7 +25,7 @@ class ToastStore {
     }
 
     #show(type: ToastType, message: string, persistent: boolean) {
-        const id = crypto.randomUUID();
+        const id = String(++nextToastId);
         this.items.push({ id,
             type,
             message,

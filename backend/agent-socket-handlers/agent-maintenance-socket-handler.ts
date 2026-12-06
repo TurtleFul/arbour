@@ -5,6 +5,7 @@ import { log } from "../log";
 import type {
     ArbourSocket } from "../util-server";
 import {
+    assertSafeDockerArg,
     callbackResult,
     callbackError,
     checkLogin,
@@ -13,6 +14,8 @@ import {
 import { AgentMaintenance } from "../agent-maintenance";
 import type { DockerArtefactData } from "../../common/types";
 import { DockerArtefactAction, DockerArtefactInfos } from "../../common/types";
+
+const ALLOWED_ARTEFACTS = new Set([ "container", "image", "network", "volume" ]);
 
 export class AgentMaintenanceSocketHandler extends AgentSocketHandler {
 
@@ -43,6 +46,7 @@ export class AgentMaintenanceSocketHandler extends AgentSocketHandler {
                     artefactData = await agentMaintenance.getVolumeData();
                 } else {
                     log.error("getDockerArtefactData", `Unknown artefact '${artefact}'`);
+                    throw new ValidationError(`Unknown artefact '${artefact}'`);
                 }
 
                 callbackResult({
@@ -58,14 +62,17 @@ export class AgentMaintenanceSocketHandler extends AgentSocketHandler {
             try {
                 checkLogin(socket);
 
-                if (typeof(artefact) !== "string") {
-                    throw new ValidationError("artefact must be a string");
+                if (typeof(artefact) !== "string" || !ALLOWED_ARTEFACTS.has(artefact)) {
+                    throw new ValidationError("Invalid artefact");
                 }
                 if (typeof(action) !== "string") {
                     throw new ValidationError("action must be a string");
                 }
                 if (!Array.isArray(ids) || ids.some(item => typeof item !== "string")) {
                     throw new ValidationError("ids must be a string[]");
+                }
+                for (const id of ids) {
+                    assertSafeDockerArg(id, "id");
                 }
 
                 if (action === DockerArtefactAction.Prune || action === DockerArtefactAction.PruneAll) {
@@ -75,7 +82,8 @@ export class AgentMaintenanceSocketHandler extends AgentSocketHandler {
                 } else if (artefact === "image" && action === DockerArtefactAction.Pull) {
                     await agentMaintenance.pullImages(socket, ids);
                 } else {
-                    log.error("executeDockerArtefactAction", `Unsupport combination: artefact '${artefact}' & action '${action}'`);
+                    log.error("executeDockerArtefactAction", `Unsupported combination: artefact '${artefact}' & action '${action}'`);
+                    throw new ValidationError(`Unsupported action '${action}' for '${artefact}'`);
                 }
 
                 callbackResult({
@@ -95,6 +103,7 @@ export class AgentMaintenanceSocketHandler extends AgentSocketHandler {
                 if (typeof networkId !== "string") {
                     throw new ValidationError("networkId must be a string");
                 }
+                assertSafeDockerArg(networkId, "networkId");
 
                 const data = await agentMaintenance.getNetworkInspect(networkId);
 

@@ -4,4 +4,6 @@ import ContainerLogPage from "#lib/components/ContainerLogPage.svelte";
 const stackName = $derived(page.params.stackName ?? "");
 const serviceName = $derived(page.params.serviceName ?? "");
 </script>
-<ContainerLogPage {stackName} {serviceName} />
+{#key `${stackName}/${serviceName}`}
+    <ContainerLogPage {stackName} {serviceName} />
+{/key}

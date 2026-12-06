@@ -150,7 +150,9 @@ describe("terminal name helpers", () => {
 
     test("getContainerLogName", () => {
         expect(getContainerLogName("ep1", "stack", "web", 0))
-            .toBe("container-log-ep1-web");
+            .toBe("container-log-ep1-stack-web-0");
+        expect(getContainerLogName("", "blog", "db", 0))
+            .not.toBe(getContainerLogName("", "shop", "db", 0));
     });
 
     test("getAgentMaintenanceTerminalName", () => {
@@ -475,5 +477,72 @@ describe("computeStackStatus", () => {
             running: 1,
             exited: 1,
             unhealthy: true })).toBe(UNHEALTHY);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Regression tests — parseDockerPort, getCryptoRandomInt, getNested, compareVersions
+// ---------------------------------------------------------------------------
+
+describe("parseDockerPort — edge cases", () => {
+    test("handles IPv6 host bindings", () => {
+        expect(parseDockerPort("[::1]:8080:80", "localhost")).toEqual({
+            url: "http://[::1]:8080",
+            display: "[::1]:8080",
+        });
+    });
+
+    test("handles container port ranges without corrupting hostPort", () => {
+        expect(parseDockerPort("8080:80-81", "localhost")).toEqual({
+            url: "http://localhost:8080",
+            display: "8080",
+        });
+    });
+
+    test("keeps udp protocol for port 443/udp", () => {
+        expect(parseDockerPort("443:443/udp", "localhost")).toEqual({
+            url: "udp://localhost:443",
+            display: "443",
+        });
+    });
+
+    test("handles ephemeral host port without NaN URL", () => {
+        expect(parseDockerPort(":80", "localhost")).toEqual({
+            url: "",
+            display: "",
+        });
+    });
+});
+
+describe("getCryptoRandomInt — bounds & large ranges", () => {
+    test("throws RangeError when min > max", () => {
+        expect(() => getCryptoRandomInt(10, 5)).toThrow(RangeError);
+    });
+
+    test("handles large 30-bit ranges without signed overflow", () => {
+        const min = 100;
+        const max = min + 0x40000000;
+        for (let i = 0; i < 50; i++) {
+            const val = getCryptoRandomInt(min, max);
+            expect(val).toBeGreaterThanOrEqual(min);
+            expect(val).toBeLessThanOrEqual(max);
+        }
+    });
+});
+
+describe("getNested — prototype safety", () => {
+    test("does not traverse inherited Object.prototype keys", () => {
+        expect(getNested({}, [ "toString" ])).toBeUndefined();
+        expect(getNested({}, [ "constructor" ])).toBeUndefined();
+    });
+});
+
+describe("compareVersions — prereleases", () => {
+    test("orders prerelease lower than matching stable release", async () => {
+        const { compareVersions } = await import("../util-common");
+        expect(compareVersions("1.2.0-beta.1", "1.2.0")).toBe(-1);
+        expect(compareVersions("1.2.0", "1.2.0-beta.1")).toBe(1);
+        expect(compareVersions("1.2.3-beta.1", "1.2.1")).toBe(1);
+        expect(compareVersions("1.2.0-beta.2", "1.2.0-beta.10")).toBeLessThan(0);
     });
 });

@@ -14,10 +14,12 @@ import type {
     JWTDecoded } from "../util-server";
 import {
     callbackError,
+    callbackResult,
     checkLogin,
     doubleCheckPassword,
     ValidationError
 } from "../util-server";
+import { verifyTotp } from "../utils/totp";
 import { passwordStrength } from "check-password-strength";
 import jwt from "jsonwebtoken";
 import { Settings } from "../settings";
@@ -39,35 +41,36 @@ export class MainSocketHandler extends SocketHandler {
         // Setup
         socket.on("setup", async (username, password, callback) => {
             try {
-                if (passwordStrength(password).value === "Too weak") {
+                if (typeof username !== "string" || !username.trim()) {
+                    throw new Error("Username is required.");
+                }
+                if (typeof password !== "string" || passwordStrength(password).value === "Too weak") {
                     throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
                 }
 
-                const countResult = getDb().$client.query<{ count: number }, []>("SELECT COUNT(id) as count FROM user").get();
-                if (countResult && countResult.count !== 0) {
-                    throw new Error("Arbour has been initialized. If you want to run setup again, please delete the database.");
-                }
+                const db = getDb();
+                db.transaction((tx) => {
+                    const countResult = db.$client.query<{ count: number }, []>("SELECT COUNT(id) as count FROM user").get();
+                    if (countResult && countResult.count !== 0) {
+                        throw new Error("Arbour has been initialized. If you want to run setup again, please delete the database.");
+                    }
 
-                getDb().insert(userTable).values({
-                    username,
-                    password: generatePasswordHash(password),
-                }).run();
+                    tx.insert(userTable).values({
+                        username,
+                        password: generatePasswordHash(password),
+                    }).run();
+                });
 
                 server.needSetup = false;
 
-                callback({
+                callbackResult({
                     ok: true,
                     msg: "successAdded",
                     msgi18n: true,
-                });
+                }, callback);
 
             } catch (e) {
-                if (e instanceof Error) {
-                    callback({
-                        ok: false,
-                        msg: e.message,
-                    });
-                }
+                callbackError(e, callback);
             }
         });
 
@@ -76,6 +79,11 @@ export class MainSocketHandler extends SocketHandler {
             const clientIP = await server.getClientIP(socket);
 
             log.info("auth", `Login by token. IP=${clientIP}`);
+
+            if (!await loginRateLimiter.pass(callback)) {
+                log.info("auth", `Too many failed token login requests. IP=${clientIP}`);
+                return;
+            }
 
             try {
                 const decoded = jwt.verify(token, server.jwtSecret) as JWTDecoded;
@@ -101,18 +109,18 @@ export class MainSocketHandler extends SocketHandler {
 
                     log.info("auth", `Successfully logged in user ${decoded.username}. IP=${clientIP}`);
 
-                    callback({
+                    callbackResult({
                         ok: true,
-                    });
+                    }, callback);
                 } else {
 
                     log.info("auth", `Inactive or deleted user ${decoded.username}. IP=${clientIP}`);
 
-                    callback({
+                    callbackResult({
                         ok: false,
                         msg: "authUserInactiveOrDeleted",
                         msgi18n: true,
-                    });
+                    }, callback);
                 }
             } catch (error) {
                 if (!(error instanceof Error)) {
@@ -123,11 +131,11 @@ export class MainSocketHandler extends SocketHandler {
                 if (error.message) {
                     log.error("auth", error.message + ` IP=${clientIP}`);
                 }
-                callback({
+                callbackResult({
                     ok: false,
                     msg: "authInvalidToken",
                     msgi18n: true,
-                });
+                }, callback);
             }
 
         });
@@ -165,20 +173,14 @@ export class MainSocketHandler extends SocketHandler {
                         ok: true,
                         token: User.createJWT(user, server.jwtSecret),
                     });
-                }
-
-                if (user.twofa_status && !data.token) {
-
+                } else if (!data.token) {
                     log.info("auth", `2FA token required for user ${data.username}. IP=${clientIP}`);
 
                     callback({
                         tokenRequired: true,
                     });
-                }
-
-                if (data.token) {
-                    // @ts-expect-error third-party module is untyped
-                    const verify = notp.totp.verify(data.token, user.twofa_secret, twoFAVerifyOptions);
+                } else {
+                    const verify = verifyTotp(data.token, user.twofa_secret);
 
                     if (user.twofa_last_token !== data.token && verify) {
                         server.afterLogin(socket, user);
@@ -224,7 +226,7 @@ export class MainSocketHandler extends SocketHandler {
             try {
                 checkLogin(socket);
 
-                if (! password.newPassword) {
+                if (!password || typeof password !== "object" || typeof password.newPassword !== "string" || !password.newPassword) {
                     throw new Error("Invalid new password");
                 }
 
@@ -237,18 +239,13 @@ export class MainSocketHandler extends SocketHandler {
 
                 server.disconnectAllSocketClients(user.id, socket.id);
 
-                callback({
+                callbackResult({
                     ok: true,
                     msg: "Password has been updated successfully.",
-                });
+                }, callback);
 
             } catch (e) {
-                if (e instanceof Error) {
-                    callback({
-                        ok: false,
-                        msg: e.message,
-                    });
-                }
+                callbackError(e, callback);
             }
         });
 
@@ -257,24 +254,23 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
                 const data = await Settings.getSettings("general");
 
-                callback({
+                callbackResult({
                     ok: true,
                     data: data,
-                });
+                }, callback);
 
             } catch (e) {
-                if (e instanceof Error) {
-                    callback({
-                        ok: false,
-                        msg: e.message,
-                    });
-                }
+                callbackError(e, callback);
             }
         });
 
         socket.on("setSettings", async (data, currentPassword, callback) => {
             try {
                 checkLogin(socket);
+
+                if (!data || typeof data !== "object") {
+                    throw new ValidationError("Settings data must be an object");
+                }
 
                 // If currently is disabled auth, don't need to check
                 // Disabled Auth + Want to Disable Auth => No Check
@@ -288,20 +284,15 @@ export class MainSocketHandler extends SocketHandler {
 
                 await Settings.setSettings("general", data);
 
-                callback({
+                callbackResult({
                     ok: true,
                     msg: "Saved"
-                });
+                }, callback);
 
                 server.sendInfo(socket);
 
             } catch (e) {
-                if (e instanceof Error) {
-                    callback({
-                        ok: false,
-                        msg: e.message,
-                    });
-                }
+                callbackError(e, callback);
             }
         });
 

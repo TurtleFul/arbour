@@ -62,8 +62,12 @@ function sortData() {
 
 export function loadData() {
     fetchingData = true;
-    socketStore.emitAgent(endpoint, "getDockerArtefactData", artefact.name, (res: SocketRes & { data: DockerArtefactData }) => {
+    socketStore.emitAgent(endpoint, "getDockerArtefactData", artefact.name, (res: SocketRes & { data?: DockerArtefactData }) => {
         fetchingData = false;
+        if (!res.ok || !res.data) {
+            socketStore.toastRes(res);
+            return;
+        }
         items = res.data.data;
         dataMap.clear();
         for (const item of items) {

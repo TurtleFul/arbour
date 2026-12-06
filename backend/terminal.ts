@@ -2,6 +2,7 @@ import type { ArbourServer } from "./arbour-server";
 import * as os from "node:os";
 import { LimitQueue } from "./utils/limit-queue";
 import type { ArbourSocket } from "./util-server";
+import { ValidationError } from "./util-server";
 import {
     PROGRESS_TERMINAL_ROWS,
     TERMINAL_COLS,
@@ -127,7 +128,8 @@ export class Terminal {
                 clearInterval(this.keepAliveInterval);
 
                 log.error("Terminal", "Failed to start terminal: " + error.message);
-                const exitCode = Number(error.message.split(" ").pop());
+                const parsed = Number(error.message.split(" ").pop());
+                const exitCode = Number.isFinite(parsed) ? parsed : 1;
                 this.exit({
                     exitCode,
                 });
@@ -200,7 +202,11 @@ export class Terminal {
 
     close() {
         clearInterval(this.keepAliveInterval);
+        clearInterval(this.kickDisconnectedClientsInterval);
         this._pty?.kill("SIGTERM");
+        if (!this._pty) {
+            Terminal.terminalMap.delete(this.name);
+        }
     }
 
     public static getTerminal(name : string) : Terminal | undefined {
@@ -218,7 +224,7 @@ export class Terminal {
     public static exec(server : ArbourServer, socket : ArbourSocket | undefined, terminalName : string, file : string, args : string | string[], cwd : string) : Promise<number> {
         return new Promise((resolve, reject) => {
             if (Terminal.terminalMap.has(terminalName)) {
-                reject("Another operation is already running, please try again later.");
+                reject(new ValidationError("Another operation is already running, please try again later."));
                 return;
             }
 

@@ -217,7 +217,7 @@ export function getNested<T>(
 ): T | undefined {
     let current = obj;
     for (const key of keys) {
-        if (!isRecord(current) || !(key in current)) {
+        if (!isRecord(current) || !Object.hasOwn(current, key)) {
             return undefined;
         }
         current = current[key];
@@ -247,41 +247,47 @@ export function genSecret(length = 64) {
  * @param max Maximum value of integer
  * @returns Cryptographically suitable random integer
  */
-export function getCryptoRandomInt(min: number, max: number):number {
+export function getCryptoRandomInt(min: number, max: number): number {
     // synchronous version of: https://github.com/joepie91/node-random-number-csprng
+    if (min > max) {
+        throw new RangeError("min must be less than or equal to max");
+    }
+    if (min === max) {
+        return min;
+    }
 
     const range = max - min;
-    if (range >= Math.pow(2, 32)) {
-        console.log("Warning! Range is too large.");
+    if (range >= 0x100000000) {
+        throw new RangeError("Range must be less than 2^32");
     }
 
     let tmpRange = range;
     let bitsNeeded = 0;
     let bytesNeeded = 0;
-    let mask = 1;
+    let mask = 0;
 
     while (tmpRange > 0) {
         if (bitsNeeded % 8 === 0) {
             bytesNeeded += 1;
         }
         bitsNeeded += 1;
-        mask = mask << 1 | 1;
+        mask = ((mask << 1) | 1) >>> 0;
         tmpRange = tmpRange >>> 1;
     }
 
-    const bytes = randomBytes(bytesNeeded);
-    let randomValue = 0;
+    while (true) {
+        const bytes = randomBytes(bytesNeeded);
+        let randomValue = 0;
 
-    for (let i = 0; i < bytesNeeded; i++) {
-        randomValue |= bytes[i] << 8 * i;
-    }
+        for (let i = 0; i < bytesNeeded; i++) {
+            randomValue = (randomValue | (bytes[i] << (8 * i))) >>> 0;
+        }
 
-    randomValue = randomValue & mask;
+        randomValue = (randomValue & mask) >>> 0;
 
-    if (randomValue <= range) {
-        return min + randomValue;
-    } else {
-        return getCryptoRandomInt(min, max);
+        if (randomValue <= range) {
+            return min + randomValue;
+        }
     }
 }
 
@@ -298,7 +304,7 @@ export function getContainerTerminalName(endpoint : string, stackName : string, 
 }
 
 export function getContainerLogName(endpoint : string, stackName : string, container : string, index : number) {
-    return "container-log-" + endpoint + "-" + container;
+    return "container-log-" + endpoint + "-" + stackName + "-" + container + "-" + index;
 }
 
 export function getAgentMaintenanceTerminalName(endpoint : string) {
@@ -350,50 +356,70 @@ export function parseDockerPort(input : string, hostname : string) {
         let hostPart = part1.substring(0, lastColon);
         display = hostPart;
 
-        // Check if it's a port range
-        const dash = part1.indexOf("-");
+        // Check if hostPart has a port range (only search within hostPart, not container port)
+        const dash = hostPart.indexOf("-");
 
         if (dash !== -1) {
             // Has dash, so it's a port range, use the first port
-            hostPart = part1.substring(0, dash);
+            hostPart = hostPart.substring(0, dash);
         }
 
-        // Check if it has a ip (ip:port)
-        const colon = hostPart.indexOf(":");
+        // Check if it has an IP (ip:port or [ipv6]:port) using lastIndexOf(":")
+        const colon = hostPart.lastIndexOf(":");
 
         if (colon !== -1) {
-            // Has colon, so it's a ip:port
             hostname = hostPart.substring(0, colon);
             port = hostPart.substring(colon + 1);
         } else {
-            // No colon, so it's just a port
             port = hostPart;
         }
     }
 
-    let portInt = parseInt(port);
+    let portInt = parseInt(port, 10);
 
-    if (portInt == 443) {
-        protocol = "https";
-    } else if (protocol === "tcp") {
-        protocol = "http";
+    if (protocol === "tcp") {
+        if (portInt === 443) {
+            protocol = "https";
+        } else {
+            protocol = "http";
+        }
     }
 
     return {
-        url: protocol + "://" + hostname + ":" + portInt,
+        url: Number.isNaN(portInt) ? "" : protocol + "://" + hostname + ":" + portInt,
         display: display,
     };
 }
 
 export function compareVersions(a: string, b: string): number {
-    const pa = a.replace(/^v/, "").split(".").map(Number);
-    const pb = b.replace(/^v/, "").split(".").map(Number);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        const na = pa[i] || 0;
-        const nb = pb[i] || 0;
+    const parse = (v: string) => {
+        const clean = v.replace(/^v/, "").split("+")[0];
+        const dashIdx = clean.indexOf("-");
+        const coreStr = dashIdx === -1 ? clean : clean.slice(0, dashIdx);
+        const pre = dashIdx === -1 ? "" : clean.slice(dashIdx + 1);
+        const core = coreStr.split(".").map((n) => Number(n) || 0);
+        return { core,
+            pre };
+    };
+
+    const pa = parse(a);
+    const pb = parse(b);
+    for (let i = 0; i < Math.max(pa.core.length, pb.core.length); i++) {
+        const na = pa.core[i] ?? 0;
+        const nb = pb.core[i] ?? 0;
         if (na !== nb) {
             return na > nb ? 1 : -1;
         }
     }
-    return 0;
+
+    if (pa.pre === pb.pre) {
+        return 0;
+    }
+    if (!pa.pre) {
+        return 1;
+    }
+    if (!pb.pre) {
+        return -1;
+    }
+    return pa.pre.localeCompare(pb.pre, undefined, { numeric: true });
 }

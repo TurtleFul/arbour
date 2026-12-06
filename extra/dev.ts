@@ -18,12 +18,19 @@ let cleaningUp = false;
 
 async function cleanup(exitCode = 0) {
     if (cleaningUp) {
-        return;
+        backend.kill("SIGKILL");
+        frontend.kill("SIGKILL");
+        process.exit(exitCode || 130);
     }
     cleaningUp = true;
     backend.kill();
     frontend.kill();
+    const forceTimer = setTimeout(() => {
+        backend.kill("SIGKILL");
+        frontend.kill("SIGKILL");
+    }, 3000);
     await Promise.all([ backend.exited, frontend.exited ]);
+    clearTimeout(forceTimer);
     process.exit(exitCode);
 }
 

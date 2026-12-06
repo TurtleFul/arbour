@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { callbackError, callbackResult, checkLogin, ValidationError, fileExists, doubleCheckPassword } from "../util-server";
+import { assertSafeDockerArg, callbackError, callbackResult, checkLogin, ValidationError, fileExists, doubleCheckPassword } from "../util-server";
 import { initDb, closeDb } from "../db/index";
 import { user as userTable } from "../db/schema";
 import { generatePasswordHash } from "../password-hash";
@@ -67,10 +67,33 @@ describe("callbackError", () => {
         expect(result.type).toBeDefined();
     });
 
+    test("calls callback with ok:false for non-Error string rejections", () => {
+        let result: Record<string, unknown> = {};
+        callbackError("Another operation is already running", (r: unknown) => {
+            result = r as Record<string, unknown>;
+        });
+        expect(result).toMatchObject({ ok: false,
+            msg: "Another operation is already running" });
+    });
+
     test("does not throw when callback is not a function", () => {
         expect(() => callbackError(new Error("x"), null)).not.toThrow();
         expect(() => callbackError(new Error("x"), undefined)).not.toThrow();
         expect(() => callbackError(new Error("x"), "not-a-fn")).not.toThrow();
+    });
+});
+
+describe("assertSafeDockerArg", () => {
+    test("accepts valid container, service, network, and image identifiers", () => {
+        for (const valid of [ "web", "my-service_1", "a1b2c3d4e5f6", "ghcr.io/turtleful/arbour:0.5.13", "nginx@sha256:abcdef012345" ]) {
+            expect(() => assertSafeDockerArg(valid)).not.toThrow();
+        }
+    });
+
+    test("rejects CLI flags, empty strings, and whitespace", () => {
+        for (const invalid of [ "", "-f", "--privileged", "--volumes", "web app", "web\nfoo" ]) {
+            expect(() => assertSafeDockerArg(invalid)).toThrow(ValidationError);
+        }
     });
 });
 

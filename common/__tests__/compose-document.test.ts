@@ -489,3 +489,107 @@ describe("ComposeDocument — networks.replace() serialization", () => {
         expect(reparsed.networks.getNetwork("app").external).toBe(false);
     });
 });
+
+// ---------------------------------------------------------------------------
+// Regression tests — comment preservation, falsy labels, envsubst sync,
+// imageName/imageTag with registry ports & digests, long-syntax sequences
+// ---------------------------------------------------------------------------
+
+describe("ComposeDocument — comment preservation on edit", () => {
+    test("editing one service preserves comments on services block and sibling services", () => {
+        const yamlWithComments = [
+            "# stack comment",
+            "services:",
+            "  # web service comment",
+            "  web:",
+            "    image: nginx:latest",
+            "  # db service comment",
+            "  db:",
+            "    image: postgres:16",
+        ].join("\n") + "\n";
+
+        const doc = new ComposeDocument(yamlWithComments);
+        doc.services.getService("web").image = "nginx:alpine";
+        const out = doc.toYAML();
+
+        expect(out).toContain("nginx:alpine");
+        expect(out).toContain("# stack comment");
+        expect(out).toContain("# web service comment");
+        expect(out).toContain("# db service comment");
+    });
+});
+
+describe("ComposeDocument — falsy labels", () => {
+    test("array-style labels preserve boolean false", () => {
+        const yaml = "services:\n  web:\n    image: nginx\n    labels:\n      - foo=bar\n";
+        const doc = new ComposeDocument(yaml);
+        const labels = doc.services.getService("web").labels;
+        labels.set("arbour.imageupdates.check", false);
+
+        expect(labels.isFalse("arbour.imageupdates.check")).toBe(true);
+        expect(doc.toYAML()).toContain("arbour.imageupdates.check=false");
+    });
+
+    test("map-style labels return false instead of defaultVal", () => {
+        const yaml = "services:\n  web:\n    image: nginx\n    labels:\n      arbour.imageupdates.check: false\n";
+        const doc = new ComposeDocument(yaml);
+        const labels = doc.services.getService("web").labels;
+        expect(labels.get("arbour.imageupdates.check", true)).toBe(false);
+    });
+});
+
+describe("ComposeDocument — envsubstData sync on mutation", () => {
+    test("mutating image and ports updates getters when composeENV is non-empty", () => {
+        const yaml = "services:\n  web:\n    image: nginx:${TAG}\n    ports:\n      - \"80:80\"\n";
+        const doc = new ComposeDocument(yaml, "TAG=1.25");
+        const svc = doc.services.getService("web");
+        expect(svc.image).toBe("nginx:1.25");
+
+        svc.image = "redis:7";
+        svc.ports.add("443:443");
+
+        expect(svc.image).toBe("redis:7");
+        expect(svc.ports.values).toEqual([ "80:80", "443:443" ]);
+    });
+
+    test("substitutes variables inside sequences of maps (long-syntax ports)", () => {
+        const yaml = [
+            "services:",
+            "  web:",
+            "    image: nginx",
+            "    ports:",
+            "      - target: 80",
+            "        published: \"${WEB_PORT}\"",
+        ].join("\n") + "\n";
+        const doc = new ComposeDocument(yaml, "WEB_PORT=8080");
+        const ports = doc.services.getService("web").ports.values;
+        expect(ports[0].published).toBe("8080");
+    });
+
+    test("rejects scalar top-level YAML cleanly", () => {
+        expect(() => new ComposeDocument("hello")).toThrow("Compose YAML must be an object");
+    });
+});
+
+describe("ComposeService — imageName and imageTag edge cases", () => {
+    test("handles registry with port and tag", () => {
+        const doc = new ComposeDocument("services:\n  web:\n    image: localhost:5000/myorg/myapp:1.2.3\n");
+        const svc = doc.services.getService("web");
+        expect(svc.imageName).toBe("localhost:5000/myorg/myapp");
+        expect(svc.imageTag).toBe("1.2.3");
+    });
+
+    test("handles registry with port and no tag", () => {
+        const doc = new ComposeDocument("services:\n  web:\n    image: registry.example.com:5000/myapp\n");
+        const svc = doc.services.getService("web");
+        expect(svc.imageName).toBe("registry.example.com:5000/myapp");
+        expect(svc.imageTag).toBe("latest");
+    });
+
+    test("handles digest-pinned images", () => {
+        const doc = new ComposeDocument("services:\n  web:\n    image: nginx:1.25@sha256:abcdef012345\n");
+        const svc = doc.services.getService("web");
+        expect(svc.imageName).toBe("nginx");
+        expect(svc.imageTag).toBe("1.25");
+    });
+});

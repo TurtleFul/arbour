@@ -2,6 +2,7 @@
 import { onMount } from "svelte";
 import { t } from "svelte-i18n";
 import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
 import CodeEditor from "./CodeEditor.svelte";
 
 const { containerName, endpoint = "" } : {
@@ -12,13 +13,16 @@ const { containerName, endpoint = "" } : {
 let inspectData = $state("fetching ...");
 
 onMount(() => {
-    socketStore.emitAgent(endpoint, "containerInspect", containerName, (res: { ok: boolean; inspectData?: string }) => {
+    socketStore.emitAgent(endpoint, "containerInspect", containerName, (res: SocketRes & { inspectData?: string }) => {
         if (res.ok && res.inspectData) {
             try {
                 inspectData = JSON.stringify(JSON.parse(res.inspectData), undefined, 2);
             } catch {
                 inspectData = res.inspectData;
             }
+        } else {
+            inspectData = res.msg ? String(res.msg) : "Failed to inspect container";
+            socketStore.toastRes(res);
         }
     });
 });

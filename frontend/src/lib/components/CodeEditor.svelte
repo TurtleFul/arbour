@@ -139,10 +139,10 @@ function getLangExtension(l: string) {
 }
 
 $effect(() => {
+    const l = lang;
     if (!view) {
         return;
     }
-    const l = lang;
     view.dispatch({ effects: langComp.reconfigure(getLangExtension(l)) });
 });
 
@@ -155,10 +155,10 @@ $effect(() => {
 });
 
 $effect(() => {
+    const ro = isReadonly;
     if (!view) {
         return;
     }
-    const ro = isReadonly;
     view.dispatch({ effects: [
         editableComp.reconfigure(EditorView.editable.of(!ro)),
         readOnlyComp.reconfigure(EditorState.readOnly.of(ro)),
@@ -254,8 +254,7 @@ onDestroy(() => view?.destroy());
 </script>
 
 <div
-    class="code-editor"
-    class:code-editor-readonly={isReadonly}
+    class={[ "code-editor", { "code-editor-readonly": isReadonly }]}
     bind:this={editorEl}
 ></div>
 

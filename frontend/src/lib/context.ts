@@ -10,9 +10,12 @@ export interface ComposeContext {
     readonly composeDocument: ComposeDocument;
     readonly processing: boolean;
     readonly editorFocus: boolean;
+    readonly docVersion: number;
     startComposeAction(): void;
     stopComposeAction(): void;
     saveStack(): void;
+    /** Serialize composeDocument into stack.composeYAML immediately (even outside edit mode). */
+    syncYamlFromDoc(): void;
     /** Notify that a GUI editor mutated composeDocument in place, so the page
      *  re-serializes it to YAML. The document model uses in-place mutation that
      *  Svelte's deep reactivity doesn't reliably observe, hence the explicit signal. */

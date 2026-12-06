@@ -63,6 +63,13 @@ class CheckVersion {
         await check();
         this.interval = setInterval(check, UPDATE_CHECKER_INTERVAL_MS);
     }
+
+    stopInterval() {
+        if (this.interval) {
+            clearInterval(this.interval);
+            this.interval = undefined;
+        }
+    }
 }
 
 export const checkVersion = new CheckVersion();

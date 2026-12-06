@@ -54,6 +54,16 @@ export class ValidationError extends Error {
     }
 }
 
+/**
+ * Reject empty values, leading dashes (CLI option injection), or whitespace/control chars
+ * before passing user-supplied identifiers to `docker` / `docker compose`.
+ */
+export function assertSafeDockerArg(value: string, label = "argument"): void {
+    if (!value || typeof value !== "string" || value.startsWith("-") || !/^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]*$/.test(value)) {
+        throw new ValidationError(`Invalid ${label}`);
+    }
+}
+
 export function callbackError(error : unknown, callback : unknown) {
     if (typeof(callback) !== "function") {
         log.error("console", "Callback is not a function");
@@ -75,6 +85,11 @@ export function callbackError(error : unknown, callback : unknown) {
         });
     } else {
         log.debug("console", "Unknown error: " + error);
+        callback({
+            ok: false,
+            msg: String(error),
+            msgi18n: true,
+        });
     }
 }
 

@@ -1,8 +1,8 @@
 <script lang="ts">
-import { marked } from "marked";
+import { renderSafeMarkdown } from "#lib/sanitize";
 import changelog from "../../../../../CHANGELOG.md?raw";
 
-const htmlContent = marked.parse(changelog) as string;
+const htmlContent = renderSafeMarkdown(changelog);
 </script>
 
 <div class="release-notes markdown-body">

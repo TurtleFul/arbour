@@ -12,8 +12,16 @@ console.log("== Arbour Reset Password Tool ==");
 
 const server = new ArbourServer();
 
+let nonTtyLineIterator: AsyncIterator<string> | null = null;
+
+function closeNonTtyReader() {
+    if (nonTtyLineIterator) {
+        nonTtyLineIterator.return?.();
+        nonTtyLineIterator = null;
+    }
+}
+
 export const main = async () => {
-    // Check if
     console.log("Connecting the database");
     try {
         await Database.init(server.config.dataDir);
@@ -37,6 +45,10 @@ export const main = async () => {
 
             while (true) {
                 let password = await question("New Password: ");
+                if (!password) {
+                    console.log("Password cannot be empty, please try again.");
+                    continue;
+                }
                 let confirmPassword = await question("Confirm New Password: ");
 
                 if (password === confirmPassword) {
@@ -60,8 +72,10 @@ export const main = async () => {
         if (e instanceof Error) {
             console.error("Error: " + e.message);
         }
+        process.exitCode = 1;
     }
 
+    closeNonTtyReader();
     await Database.close();
 
     console.log("Finished.");
@@ -69,23 +83,23 @@ export const main = async () => {
 
 /**
  * Prompt for a password without echoing clear text to the terminal.
- * Masks characters with `*` in TTY mode and handles backspace / Ctrl+C.
+ * Masks characters with `*` in TTY mode and handles backspace / Ctrl+C / bracketed paste.
  * @param prompt Prompt text to display
  * @returns User's entered password
  */
-function question(prompt : string) : Promise<string> {
+async function question(prompt : string) : Promise<string> {
     if (!process.stdin.isTTY) {
-        return new Promise((resolve) => {
-            const rl = readline.createInterface({
-                input: process.stdin,
-            });
-            process.stdout.write(prompt);
-            rl.once("line", (answer) => {
-                rl.close();
-                process.stdout.write("\n");
-                resolve(answer);
-            });
-        });
+        if (!nonTtyLineIterator) {
+            const rl = readline.createInterface({ input: process.stdin });
+            nonTtyLineIterator = rl[Symbol.asyncIterator]();
+        }
+        process.stdout.write(prompt);
+        const next = await nonTtyLineIterator.next();
+        process.stdout.write("\n");
+        if (next.done) {
+            throw new Error("Unexpected end of input");
+        }
+        return next.value;
     }
 
     return new Promise((resolve) => {
@@ -103,12 +117,11 @@ function question(prompt : string) : Promise<string> {
         };
 
         const onData = (chunk : string) => {
-            // Ignore ANSI escape sequences (e.g. arrow keys)
-            if (chunk.startsWith("\u001b")) {
-                return;
-            }
+            // Strip bracketed paste wrappers (\x1b[200~ ... \x1b[201~) and other ANSI escape sequences
+            // while preserving the pasted text itself.
+            const cleaned = chunk.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "");
 
-            for (const ch of chunk) {
+            for (const ch of cleaned) {
                 if (ch === "\r" || ch === "\n") {
                     cleanup();
                     process.stdout.write("\n");
@@ -147,11 +160,28 @@ function disconnectAllSocketClients(username : string, password : string) : Prom
 
         console.log("Connecting to " + url + " to disconnect all other socket clients");
 
-        // Disconnect all socket connections
         const socket = io(url, {
             reconnection: false,
             timeout: 5000,
+            rejectUnauthorized: false,
         });
+
+        let done = false;
+        const finish = () => {
+            if (done) {
+                return;
+            }
+            done = true;
+            clearTimeout(guardTimer);
+            resolve();
+        };
+
+        const guardTimer = setTimeout(() => {
+            console.warn("Timed out disconnecting other socket clients.");
+            socket.close();
+            finish();
+        }, 7000);
+
         socket.on("connect", () => {
             socket.emit("login", {
                 username,
@@ -160,23 +190,22 @@ function disconnectAllSocketClients(username : string, password : string) : Prom
                 if (res.ok) {
                     console.log("Logged in.");
                     socket.emit("disconnectOtherSocketClients");
+                    setTimeout(() => socket.close(), 200);
                 } else {
                     console.warn("Login failed.");
                     console.warn("Please restart the server to disconnect all sessions.");
+                    socket.close();
                 }
-                socket.close();
             });
         });
 
         socket.on("connect_error", function () {
-            // The localWebSocketURL is not guaranteed to be working for some complicated Uptime Kuma setup
-            // Ask the user to restart the server manually
             console.warn("Failed to connect to " + url);
             console.warn("Please restart the server to disconnect all sessions manually.");
-            resolve();
+            finish();
         });
         socket.on("disconnect", () => {
-            resolve();
+            finish();
         });
     });
 }

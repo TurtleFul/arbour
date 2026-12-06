@@ -1,6 +1,9 @@
 <script lang="ts">
+import { getContext } from "svelte";
 import { t } from "svelte-i18n";
 import Icon from "./Icon.svelte";
+import { COMPOSE_CONTEXT } from "#lib/context";
+import type { ComposeContext } from "#lib/context";
 import type { ComposeArray } from "../../../../common/compose-document";
 
 const { composeArray, placeholder = "", displayName } : {
@@ -9,7 +12,11 @@ const { composeArray, placeholder = "", displayName } : {
     displayName: string;
 } = $props();
 
-const array = $derived(composeArray.composeData.data as string[]);
+const ctx = getContext<ComposeContext | undefined>(COMPOSE_CONTEXT);
+const array = $derived.by(() => {
+    void ctx?.docVersion;
+    return composeArray.composeData.data as string[];
+});
 </script>
 
 <div>
@@ -19,17 +26,24 @@ const array = $derived(composeArray.composeData.data as string[]);
                 <li class="list-group-item">
                     <input
                         bind:value={array[index]}
+                        oninput={() => ctx?.notifyDocChanged()}
                         type="text"
                         class="array-input"
                         {placeholder}
                     />
-                    <button type="button" class="remove-btn" onclick={() => composeArray.delete(index)}>
+                    <button type="button" class="remove-btn" onclick={() => {
+                        composeArray.delete(index);
+                        ctx?.notifyDocChanged();
+                    }}>
                         <Icon name="times" class="text-danger" />
                     </button>
                 </li>
             {/each}
         </ul>
-        <button class="btn btn-sm mt-3" type="button" onclick={() => composeArray.add("")}>
+        <button class="btn btn-sm mt-3" type="button" onclick={() => {
+            composeArray.add("");
+            ctx?.notifyDocChanged();
+        }}>
             {$t("addListItem", { values: { 0: displayName } })}
         </button>
     {:else}

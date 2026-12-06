@@ -2,6 +2,45 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-06
+
+### Security
+- **Path traversal protection** in stack operations (`Stack.getStack`, `save`, `delete`, and `importStack`): stack names are now validated against `/^[a-z0-9_-]+$/` and verified to stay within `stacksDir` before any filesystem access.
+- **Isolated `jwtSecret` storage**: moved `jwtSecret` to an internal setting type (auto-migrated on startup for existing databases) and blocked it from `getSettings`/`setSettings` so it is never exposed to clients or corrupted on save.
+- **Docker CLI hardening**: allowlisted maintenance `artefact` subcommands (`container`, `image`, `network`, `volume`) and rejected CLI flag injection (`-...`) in container, service, network, and image arguments.
+- **Frontend XSS & URL hardening**: escaped `importSourceDir` in the import warning dialog, validated `x-arbour.urls` and changelog links to `http:`/`https:` with `rel="noopener noreferrer"`, and sanitized Markdown rendering in Release Notes.
+- Added rate limiting to `loginByToken` and wrapped first-run `setup` in a DB transaction.
+
+### Fixed
+- **Backend reliability & validation:**
+  - `Stack.validate()` now checks `docker compose config --dry-run` exit codes instead of silently passing invalid compose files; `ImageRepository.update()` checks `skopeo` exit codes instead of clearing digests.
+  - Replaced broken `notp` reference in 2FA login with a built-in RFC 6238 TOTP verifier and fixed `if / else if` control flow.
+  - Fixed `Terminal.exec` string rejections hanging clients (`callbackError` now always invokes callbacks), `Terminal.close()` timer leaks, and `NaN` exit codes on spawn failure.
+  - Fixed `AgentManager` reconnect race (`agentLoggedInList` reset on disconnect/remove) and `test()` missing `return` + connection timeout.
+  - Fixed `Stack.getStackList(server, true)` cache pollution, `Stack.updateData()` empty-`ps` reset, unmanaged stack `ENOENT` `cwd` errors (`resolveComposeCwd`), and unawaited `sleep(500)` / `updateImageInfos()` calls.
+  - Hardened periodic background jobs against unhandled errors and stopped all cron jobs/timers cleanly on graceful shutdown.
+  - `StackAutoUpdateManager` now validates cron expressions before saving, uses `{ protect: true }`, and cleans up cron jobs when stacks are deleted.
+  - Guarded `AgentMaintenance` against concurrent deletions / null `Containers` and added lowercase `kB` / `TB` byte parsing; rejected unsupported multi-file `importStack`.
+- **Frontend reactivity, routing & UX:**
+  - Fixed `StackFilter` reactivity in Svelte 5 so stack filtering and dashboard status pills update immediately.
+  - Fixed GUI compose editors and "Ignore Update" so changes reliably serialize back to `compose.yaml`.
+  - Fixed direct navigation/reload on `/setup` crashing before i18n and Socket.IO initialize.
+  - Fixed auth enable/disable race conditions in Security settings and added `{#key}` remounting on dynamic `/terminal`, `/inspect`, `/log`, and `/agent` routes (fixing "Switch to bash/sh").
+  - Replaced `crypto.randomUUID()` in toasts and added a clipboard fallback for `copyYAML` so plain HTTP LAN setups work without errors.
+  - Fixed `CodeEditor` `$effect` dependency tracking, `bindTerminal` unmount race, `ContainerLogPage` scroll-lock leak + missing `compress` icon, stale `pruneAllAfterUpdate` dialog state, `<dialog>` `.open` guards, socket error handling, and add-agent modal validation/reset.
+- **Theme contrast & accessibility:**
+  - Fixed illegible "Console is not enabled" heading on dark themes (`--arbour-warning` instead of `--arbour-text-on-warning` on translucent background) and aligned remote console warning text.
+  - Fixed `.btn-danger`, `.alert-danger`, `.badge-danger`, `.alert.bg-*`, `.btn-dark`, and toast notifications to use their matching `--arbour-text-on-*` theme tokens; added `--arbour-text-on-header-muted` to Unicorn theme.
+- **Common & tooling:**
+  - Fixed cross-stack container log collisions (`getContainerLogName` now includes `stackName` and `index`).
+  - Fixed `ComposeDocument` comment preservation on edits, falsy label values (`false`/`0`), `envsubstData` sync on mutation, long-syntax sequence substitution, and registry-port / `@sha256:` image parsing.
+  - Fixed `parseDockerPort` (IPv6, container ranges, UDP 443, ephemeral ports), `getCryptoRandomInt` 32-bit overflow, `getNested` prototype safety, `compareVersions` prereleases, and multi-listener `AgentSocket`.
+  - Fixed `extra/healthcheck.ts` for HTTPS deployments and env edge cases, hardened `extra/reset-password.ts` (piped stdin, empty password rejection, bracketed paste, exit codes), and added `SIGKILL` escalation to `extra/dev.ts`.
+
+### Changed
+- Modernized Svelte 5 code per official Svelte 5.60 standards: converted 5 `$derived(() => ...)` functions to `$derived.by(...)`, replaced `<dialog>` boilerplate with a shared `{@attach modal(...)}` attachment, and migrated `class:` directives to `class={[...]}`.
+- Added 38 new regression tests (348 total tests passing across 19 test files).
+
 ## [0.5.13] — 2026-12-06
 
 ### Fixed

@@ -55,6 +55,7 @@ function filterStackList(endpoint: string | undefined, info: StackStatusInfo) {
         socketStore.stackFilter.agents.selected.add(endpoint);
     }
     socketStore.stackFilter.status.selected.add(info.label);
+    socketStore.notifyStackFilterChanged();
     if (socketStore.isMobile) {
         goto("/stacks");
     }
@@ -74,6 +75,7 @@ function addAgent() {
         socketStore.toastRes(res);
         if (res.ok) {
             showAgentForm = false;
+            resetNewAgent();
         }
         connectingAgent = false;
     });
@@ -224,7 +226,7 @@ function getAgentLink(agent: AgentData): string {
                             }}>×</button>
                         </header>
                         <div class="dialog-body">
-                            <form onsubmit={(e) => {
+                            <form id="add-agent-form" onsubmit={(e) => {
                                 e.preventDefault(); addAgent();
                             }}>
                                 <div class="form-group">
@@ -249,7 +251,7 @@ function getAgentLink(agent: AgentData): string {
                             <button class="btn btn-ghost" onclick={() => {
                                 showAgentForm = false; resetNewAgent();
                             }}>{$t("cancel")}</button>
-                            <button class="btn btn-primary" disabled={connectingAgent} onclick={addAgent}>
+                            <button type="submit" form="add-agent-form" class="btn btn-primary" disabled={connectingAgent}>
                                 {connectingAgent ? $t("connecting") : $t("connect")}
                             </button>
                         </footer>
@@ -377,7 +379,7 @@ h5 { font-size: 1rem; margin: 0; }
     text-align: center;
 }
 .badge-primary { background: var(--arbour-primary); color: var(--arbour-text-on-primary); }
-.badge-danger { background: var(--arbour-danger); color: var(--arbour-text-on-primary); }
+.badge-danger { background: var(--arbour-danger); color: var(--arbour-text-on-danger); }
 .badge-secondary { background: var(--arbour-bg-header-active); color: var(--arbour-text-on-header-muted, var(--arbour-text-muted)); }
 
 .status-inline { font-size: 0.95rem; color: var(--arbour-text); }

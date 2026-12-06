@@ -18,11 +18,12 @@ let agentSocket: AgentSocket;
 // stack log and its fullscreen modal), so each name holds a set of consumers.
 const terminalMap = new SvelteMap<string, Set<Terminal>>();
 const terminalTransformMap = new SvelteMap<string, (data: string) => string>();
+const unboundTerminals = new WeakSet<Terminal>();
 let filterRebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
-function tr(key: string): string {
+function tr(key: string, values?: Record<string, string | number | boolean | Date | null | undefined>): string {
     try {
-        return get(t)(key);
+        return values ? get(t)(key, { values }) : get(t)(key);
     } catch {
         return key;
     }
@@ -62,7 +63,13 @@ class SocketStore {
     isMobile = $state(false);
 
     stackList = $state<Record<string, SimpleStackData>>({});
-    stackFilter = $state(new StackFilter());
+    stackFilter = new StackFilter();
+    stackFilterVersion = $state(0);
+
+    notifyStackFilterChanged() {
+        this.stackFilterVersion++;
+    }
+
     allAgentStackList = $state<Record<string, { stackList: Record<string, SimpleStackData> }>>({});
     agentStatusList = $state<Record<string, string>>({});
     agentList = $state<Record<string, AgentData>>({});
@@ -130,6 +137,7 @@ class SocketStore {
             token }, (res: SocketRes) => {
             if (res.tokenRequired) {
                 callback(res);
+                return;
             }
             if (res.ok) {
                 this.storage().token = res.token as string;
@@ -137,7 +145,6 @@ class SocketStore {
                 this.loggedIn = true;
                 this.username = (this.getJWTPayload() as { username?: string })?.username ?? null;
                 this.#afterLogin();
-                history.pushState({}, "");
             }
             callback(res);
         });
@@ -168,7 +175,8 @@ class SocketStore {
         let msg: string;
         if (res.msgi18n) {
             if (res.msg != null && typeof res.msg === "object") {
-                msg = tr((res.msg as { key: string; values?: Record<string, unknown> }).key);
+                const msgObj = res.msg as { key: string; values?: Record<string, string | number | boolean | Date | null | undefined> };
+                msg = tr(msgObj.key, msgObj.values);
             } else {
                 msg = tr(res.msg as string ?? "");
             }
@@ -191,7 +199,16 @@ class SocketStore {
     }
 
     bindTerminal(endpoint: string, terminalName: string, terminal: Terminal) {
+        unboundTerminals.delete(terminal);
         this.emitAgent(endpoint, "terminalJoin", terminalName, (res: SocketRes) => {
+            if (unboundTerminals.has(terminal)) {
+                // Terminal unmounted before terminalJoin resolved — leave if no live consumers remain
+                const existing = terminalMap.get(terminalName);
+                if (!existing || existing.size === 0) {
+                    this.emitAgent(endpoint, "terminalLeave", terminalName, () => {});
+                }
+                return;
+            }
             if (res.ok) {
                 let buffer = res.buffer as string;
                 const transform = terminalTransformMap.get(terminalName);
@@ -212,6 +229,9 @@ class SocketStore {
     }
 
     unbindTerminal(endpoint: string, terminalName: string, terminal?: Terminal) {
+        if (terminal) {
+            unboundTerminals.add(terminal);
+        }
         const terminals = terminalMap.get(terminalName);
         if (terminals && terminal) {
             terminals.delete(terminal);
@@ -430,6 +450,7 @@ class SocketStore {
             );
 
             this.stackFilter.attributes.options = { imageUpdatesAvailable: "imageUpdatesAvailable" };
+            this.notifyStackFilterChanged();
         }, 500);
     }
 }

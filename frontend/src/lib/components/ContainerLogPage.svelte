@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount } from "svelte";
+import { onDestroy, onMount } from "svelte";
 import { t } from "svelte-i18n";
 import { socketStore } from "#lib/stores/socket.svelte";
 import { getContainerLogName } from "../../../../common/util-common";
@@ -48,6 +48,10 @@ function collapse() {
 onMount(() => {
     socketStore.emitAgent(endpoint, "joinContainerLog", stackName, serviceName, () => {});
 });
+
+onDestroy(() => {
+    document.body.style.overflow = "";
+});
 </script>
 
 {#if !expanded}
@@ -56,8 +60,7 @@ onMount(() => {
         <div class="ts-controls">
             <div class="btn-group">
                 {#each timestampOptions as opt (opt.value)}
-                    <button type="button" class="btn btn-sm" class:btn-primary={timestampMode === opt.value}
-                        class:btn-ghost={timestampMode !== opt.value}
+                    <button type="button" class={[ "btn btn-sm", timestampMode === opt.value ? "btn-primary" : "btn-ghost" ]}
                         onclick={() => setTimestampMode(opt.value)}>
                         {opt.label}
                     </button>
@@ -70,15 +73,14 @@ onMount(() => {
     </div>
 {/if}
 
-<div class="terminal-wrap" class:log-expanded={expanded}>
+<div class={[ "terminal-wrap", { "log-expanded": expanded }]}>
     {#if expanded}
         <div class="expanded-header">
             <span class="expanded-title">{$t("log")} - {serviceName}</span>
             <div class="expanded-controls">
                 <div class="btn-group">
                     {#each timestampOptions as opt (opt.value)}
-                        <button type="button" class="btn btn-sm" class:btn-primary={timestampMode === opt.value}
-                            class:btn-ghost={timestampMode !== opt.value}
+                        <button type="button" class={[ "btn btn-sm", timestampMode === opt.value ? "btn-primary" : "btn-ghost" ]}
                             onclick={() => setTimestampMode(opt.value)}>
                             {opt.label}
                         </button>

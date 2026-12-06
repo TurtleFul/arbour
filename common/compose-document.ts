@@ -4,7 +4,7 @@
 // consumers (e.g. ArrayInput), adding noise without real safety — so `any` is an
 // intentional, scoped choice here rather than across the codebase.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Document, Pair, parseDocument, Scalar } from "yaml";
+import { Document, isMap, isPair, isScalar, isSeq, Pair, parseDocument } from "yaml";
 import dotenv from "dotenv";
 import type { DotenvParseOutput } from "dotenv";
 import type { LooseObject } from "./util-common";
@@ -38,7 +38,8 @@ export class ComposeDocument {
     constructor(composeYAML?: string, composeENV?: string) {
         if (composeYAML) {
             const mainDoc = this.parseYAML(composeYAML);
-            const envsubstData = composeENV ? this.parseYAML(envsubstYAML(composeYAML, dotenv.parse(composeENV))).data : mainDoc.data;
+            const envVars = composeENV ? dotenv.parse(composeENV) : {};
+            const envsubstData = this.parseYAML(envsubstYAML(composeYAML, envVars)).data;
 
             this.doc = mainDoc.doc;
             this.composeData = {
@@ -61,6 +62,9 @@ export class ComposeDocument {
         }
 
         const data = doc.toJS() ?? {};
+        if (typeof data !== "object" || data === null || Array.isArray(data)) {
+            throw new Error("Compose YAML must be an object");
+        }
 
         // "services" must be an object
         if (!data.services) {
@@ -134,7 +138,7 @@ export abstract class ComposeNode {
     }
 
     get exists() {
-        return this.name in this.baseComposeData.data;
+        return Object.hasOwn(this.baseComposeData.data, this.name);
     }
 
     replace(data: any) {
@@ -142,6 +146,8 @@ export abstract class ComposeNode {
             this.prepareWrite();
             this.composeData.data = data;
             this.baseComposeData.data[this.name] = data;
+            this.composeData.envsubstData = data;
+            this.baseComposeData.envsubstData[this.name] = data;
         } else {
             throw new Error("Invalid type '" + (typeof data) + "' for '" + this.constructor.name + "'");
         }
@@ -155,6 +161,9 @@ export abstract class ComposeNode {
         let nodeData = this.baseComposeData.data[this.name];
         if (!nodeData) {
             this.baseComposeData.data[this.name] = this.composeData.data;
+        }
+        if (!this.baseComposeData.envsubstData[this.name]) {
+            this.baseComposeData.envsubstData[this.name] = this.composeData.envsubstData;
         }
     }
 
@@ -172,7 +181,7 @@ export class ComposeMap extends ComposeNode {
     }
 
     protected checkType(data: any): boolean {
-        return typeof data === "object";
+        return data !== null && typeof data === "object" && !Array.isArray(data);
     }
 
     protected createData(): any {
@@ -190,7 +199,9 @@ export class ComposeMap extends ComposeNode {
     entries<T = any>(mapFct: (key: any) => T = (key => this.get(key))): Record<string, T> {
         return this.names.reduce<Record<string, T>>(
             (acc, name) => {
-                acc[name] = mapFct(name);
+                if (name !== "__proto__" && name !== "constructor" && name !== "prototype") {
+                    acc[name] = mapFct(name);
+                }
                 return acc;
             },
             {} as Record<string, T>
@@ -198,7 +209,7 @@ export class ComposeMap extends ComposeNode {
     }
 
     has(name: string) {
-        return !!this.composeData.data[name];
+        return Object.hasOwn(this.composeData.data, name);
     }
 
     get(name: string, defaultVal: any = undefined, envsubst: boolean = false): any {
@@ -217,11 +228,17 @@ export class ComposeMap extends ComposeNode {
     set(name: string, value: any) {
         this.prepareWrite();
         this.composeData.data[name] = value;
+        if (this.composeData.envsubstData !== this.composeData.data) {
+            this.composeData.envsubstData[name] = value;
+        }
     }
 
     delete(name: string) {
-        if (name in this.composeData.data) {
+        if (Object.hasOwn(this.composeData.data, name)) {
             delete this.composeData.data[name];
+        }
+        if (this.composeData.envsubstData !== this.composeData.data && Object.hasOwn(this.composeData.envsubstData, name)) {
+            delete this.composeData.envsubstData[name];
         }
     }
 }
@@ -245,7 +262,7 @@ export class ComposeArray extends ComposeNode {
 
     containsObjects(): boolean {
         for (const item of this.values) {
-            if (typeof item === "object") {
+            if (item !== null && typeof item === "object") {
                 return true;
             }
         }
@@ -263,11 +280,17 @@ export class ComposeArray extends ComposeNode {
     add(value: any) {
         this.prepareWrite();
         this.composeData.data.push(value);
+        if (this.composeData.envsubstData !== this.composeData.data) {
+            this.composeData.envsubstData.push(value);
+        }
     }
 
     delete(index: number) {
         this.prepareWrite();
         this.composeData.data.splice(index, 1);
+        if (this.composeData.envsubstData !== this.composeData.data) {
+            this.composeData.envsubstData.splice(index, 1);
+        }
     }
 }
 
@@ -356,20 +379,26 @@ export class ComposeService extends ComposeMap {
     }
 
     get imageName(): string {
-        if (this.image) {
-            return this.image.split(":")[0];
-        } else {
+        if (!this.image) {
             return "";
         }
+        const withoutDigest = this.image.split("@")[0];
+        const lastColon = withoutDigest.lastIndexOf(":");
+        const lastSlash = withoutDigest.lastIndexOf("/");
+        return lastColon > lastSlash ? withoutDigest.slice(0, lastColon) : withoutDigest;
     }
 
     get imageTag(): string {
-        if (this.image) {
-            let tag = this.image.split(":")[1];
-            return tag ? tag : "latest";
-        } else {
+        if (!this.image) {
             return "";
         }
+        const withoutDigest = this.image.split("@")[0];
+        const lastColon = withoutDigest.lastIndexOf(":");
+        const lastSlash = withoutDigest.lastIndexOf("/");
+        if (lastColon > lastSlash) {
+            return withoutDigest.slice(lastColon + 1) || "latest";
+        }
+        return "latest";
     }
 
     get containerName(): string {
@@ -412,7 +441,7 @@ export class ComposeLabels extends ComposeNode {
 
     protected checkType(data: any): boolean {
         // Labels could be defined as array or map
-        return typeof data === "object" || Array.isArray(data);
+        return data !== null && typeof data === "object";
     }
 
     protected createData() {
@@ -435,10 +464,16 @@ export class ComposeLabels extends ComposeNode {
     getLabels(envsubst = false): Record<string, any> {
         const data = envsubst ? this.composeData.envsubstData : this.composeData.data;
         if (this.isArray) {
-            return (data as string[]).reduce(
+            return (data as unknown[]).reduce<Record<string, string>>(
                 (acc, label) => {
+                    if (typeof label !== "string") {
+                        return acc;
+                    }
                     const indexOfValue = label.indexOf("=");
                     const key = indexOfValue > 0 ? label.substring(0, indexOfValue) : label;
+                    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+                        return acc;
+                    }
                     const value = indexOfValue > 0 ? label.substring(indexOfValue + 1) : "";
 
                     acc[key] = value;
@@ -454,15 +489,19 @@ export class ComposeLabels extends ComposeNode {
     setLabels(labels: Record<string, any>) {
         this.prepareWrite();
         if (this.isArray) {
-            this.replace(Object.entries(labels).map(([ key, value ]) => `${key}=${value ? value : ""}`));
+            this.replace(Object.entries(labels).map(([ key, value ]) => `${key}=${value ?? ""}`));
         } else {
             this.replace(labels);
         }
     }
 
     get(key: string, defaultVal: any = undefined, envsubst = false) {
-        const value = this.getLabels(envsubst)[key];
-        return value ? value : defaultVal;
+        const labels = this.getLabels(envsubst);
+        if (!Object.hasOwn(labels, key)) {
+            return defaultVal;
+        }
+        const value = labels[key];
+        return value !== undefined ? value : defaultVal;
     }
 
     set(key: string, value: string | boolean) {
@@ -473,7 +512,7 @@ export class ComposeLabels extends ComposeNode {
 
     delete(key: string) {
         const labels = this.getLabels();
-        if (key in labels) {
+        if (Object.hasOwn(labels, key)) {
             delete labels[key];
             this.setLabels(labels);
         }
@@ -488,7 +527,7 @@ export class ComposeLabels extends ComposeNode {
     }
 
     isSet(key: string, envsubst = false) {
-        return key in this.getLabels(envsubst);
+        return Object.hasOwn(this.getLabels(envsubst), key);
     }
 }
 
@@ -506,38 +545,23 @@ function envsubst(string : string, variables : LooseObject) : string {
 function envsubstYAML(content : string, env : DotenvParseOutput) : string {
     const doc = parseDocument(content);
     if (doc.contents) {
-        // @ts-expect-error yaml AST node shape is not statically typed here
-        for (const item of doc.contents.items) {
-            traverseYAML(item, env);
-        }
+        traverseYAMLNode(doc.contents, env);
     }
     return doc.toString();
 }
 
 /**
- * Used for envsubstYAML(...)
- * @param pair
- * @param env
+ * Recursively substitutes environment variables across maps, sequences, pairs, and scalars.
  */
-function traverseYAML(pair : Pair, env : DotenvParseOutput) : void {
-    // @ts-expect-error yaml AST node shape is not statically typed here
-    if (pair.value && pair.value.items) {
-        // @ts-expect-error yaml AST node shape is not statically typed here
-        for (const item of pair.value.items) {
-            if (item instanceof Pair) {
-                traverseYAML(item, env);
-            } else if (item instanceof Scalar) {
-                let value = item.value as unknown;
-
-                if (typeof(value) === "string") {
-                    item.value = envsubst(value, env);
-                }
-            }
+function traverseYAMLNode(node : unknown, env : DotenvParseOutput) : void {
+    if (isPair(node)) {
+        traverseYAMLNode(node.value, env);
+    } else if (isMap(node) || isSeq(node)) {
+        for (const item of node.items) {
+            traverseYAMLNode(item, env);
         }
-    // @ts-expect-error yaml AST node shape is not statically typed here
-    } else if (pair.value && typeof(pair.value.value) === "string") {
-        // @ts-expect-error yaml AST node shape is not statically typed here
-        pair.value.value = envsubst(pair.value.value, env);
+    } else if (isScalar(node) && typeof node.value === "string") {
+        node.value = envsubst(node.value, env);
     }
 }
 
@@ -568,10 +592,16 @@ function copyYAMLCommentsItems(items: any, srcItems: any) {
 
         // Try to find matching source item by content
 
-        const srcIndex = srcItems.findIndex((srcItem: any) =>
-            JSON.stringify(srcItem.value) === JSON.stringify(item.value) &&
-            JSON.stringify(srcItem.key) === JSON.stringify(item.key)
-        );
+        // For map entries (Pair), match by key so modifying a nested value still
+        // preserves comments on the map key and unmodified sibling entries.
+        // For sequence items (non-Pair), match by serialized content.
+        const srcIndex = srcItems.findIndex((srcItem: any) => {
+            if (item instanceof Pair && srcItem instanceof Pair) {
+                return JSON.stringify(srcItem.key) === JSON.stringify(item.key);
+            }
+            return JSON.stringify(srcItem.value) === JSON.stringify(item.value) &&
+                JSON.stringify(srcItem.key) === JSON.stringify(item.key);
+        });
 
         if (srcIndex !== -1) {
 

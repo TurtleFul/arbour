@@ -8,6 +8,7 @@ import type { ArbourServer } from "./arbour-server";
 import type { StackAutoUpdateSettings } from "../common/types";
 import { logServiceEvent } from "./service-event-logger";
 import type { EventTrigger, AutoUpdateMode } from "./db/schema";
+import { ValidationError } from "./util-server";
 
 export class StackAutoUpdateManager {
 
@@ -39,6 +40,18 @@ export class StackAutoUpdateManager {
     }
 
     async setSettings(stackName: string, settings: StackAutoUpdateSettings): Promise<void> {
+        if (settings.mode === "scheduled") {
+            if (!settings.schedule || !settings.schedule.trim()) {
+                throw new ValidationError("Cron schedule is required for scheduled mode");
+            }
+            try {
+                const probe = new Cron(settings.schedule, { paused: true });
+                probe.stop();
+            } catch (e) {
+                throw new ValidationError(`Invalid cron schedule: ${e instanceof Error ? e.message : String(e)}`);
+            }
+        }
+
         const db = getDb();
         db.insert(stackAutoUpdateTable)
             .values({ stackName,
@@ -58,8 +71,17 @@ export class StackAutoUpdateManager {
         }
 
         if (settings.mode === "immediate") {
-            this.runScheduledUpdate(stackName, "immediate");
+            this.runScheduledUpdate(stackName, "immediate").catch((e) => {
+                log.error("autoUpdate", `Immediate auto-update failed for '${stackName}': ${e}`);
+            });
         }
+    }
+
+    stopAll() {
+        for (const job of this.cronJobs.values()) {
+            job.stop();
+        }
+        this.cronJobs.clear();
     }
 
     async deleteSettings(stackName: string): Promise<void> {
@@ -79,7 +101,7 @@ export class StackAutoUpdateManager {
 
     protected scheduleCron(stackName: string, schedule: string) {
         try {
-            const job = new Cron(schedule, async () => {
+            const job = new Cron(schedule, { protect: true }, async () => {
                 await this.runScheduledUpdate(stackName, "scheduled");
             });
             this.cronJobs.set(stackName, job);

@@ -61,3 +61,17 @@ describe("AgentManager.emitToEndpoint()", () => {
         spy.mockRestore();
     });
 });
+
+describe("AgentManager.test()", () => {
+    test("rejects immediately on empty or invalid URL without attempting a connection", async () => {
+        const manager = new AgentManager(mockSocket());
+        await expect(manager.test("", "user", "pass")).rejects.toThrow("Invalid Arbour URL");
+        await expect(manager.test("not-a-url", "user", "pass")).rejects.toThrow("Invalid Arbour URL");
+    });
+
+    test("rejects immediately when endpoint already exists", async () => {
+        const manager = new AgentManager(mockSocket());
+        (manager as unknown as { agentSocketList: Record<string, unknown> }).agentSocketList["agent.local:5001"] = {};
+        await expect(manager.test("http://agent.local:5001", "user", "pass")).rejects.toThrow("The Arbour URL already exists");
+    });
+});

@@ -47,10 +47,11 @@ onMount(() => {
 });
 </script>
 
-{#if isSetup}
-    {@render children()}
-{:else if langStore.ready}
-    <div class={layoutClass}>
+{#if langStore.ready && socketStore.socketIO.initedSocketIO}
+    {#if isSetup}
+        {@render children()}
+    {:else}
+        <div class={layoutClass}>
         {#if !socketStore.socketIO.connected && !socketStore.socketIO.firstConnect}
             <div class="lost-connection">
                 <div class="container-fluid">
@@ -81,7 +82,7 @@ onMount(() => {
             <ul class="nav nav-pills d-flex flex-nowrap ms-auto">
                 {#if socketStore.loggedIn}
                     <li class="nav-item me-2">
-                        <a href="/" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={page.url.pathname === "/"} title={$t("home")}>
+                        <a href="/" class={[ "nav-link d-flex flex-column flex-sm-row align-items-center", { active: page.url.pathname === "/" }]} title={$t("home")}>
                             <Icon name="home" />
                             <div class="mt-2 mt-sm-0 ms-sm-2">{$t("home")}</div>
                         </a>
@@ -89,7 +90,7 @@ onMount(() => {
 
                     {#if socketStore.isMobile}
                         <li class="nav-item me-2">
-                            <a href="/stacks" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={(page.url.pathname as string) === "/stacks"} title={$tn("stack", 2)}>
+                            <a href="/stacks" class={[ "nav-link d-flex flex-column flex-sm-row align-items-center", { active: (page.url.pathname as string) === "/stacks" }]} title={$tn("stack", 2)}>
                                 <Icon name="list" />
                                 <div class="mt-2 mt-sm-0 ms-sm-2">{$tn("stack", 2)}</div>
                             </a>
@@ -97,7 +98,7 @@ onMount(() => {
                     {/if}
 
                     <li class="nav-item me-2">
-                        <a href="/console" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={page.url.pathname.startsWith("/console")} title={$t("console")}>
+                        <a href="/console" class={[ "nav-link d-flex flex-column flex-sm-row align-items-center", { active: page.url.pathname.startsWith("/console") }]} title={$t("console")}>
                             <Icon name="terminal" />
                             <div class="mt-2 mt-sm-0 ms-sm-2">{$t("console")}</div>
                         </a>
@@ -105,12 +106,12 @@ onMount(() => {
 
                     <li class="nav-item">
                         <div class="dropdown dropdown-profile-pic" use:clickOutside={() => (dropdownOpen = false)}>
-                            <button type="button" class="nav-link profile-toggle" class:active={dropdownOpen} onclick={() => (dropdownOpen = !dropdownOpen)}>
+                            <button type="button" class={[ "nav-link profile-toggle", { active: dropdownOpen }]} onclick={() => (dropdownOpen = !dropdownOpen)}>
                                 <span class="profile-pic d-none d-sm-flex">{socketStore.usernameFirstChar}</span>
                                 <Icon name="ellipsis-v" />
                             </button>
 
-                            <ul class="dropdown-menu dropdown-menu-end" class:show={dropdownOpen}>
+                            <ul class={[ "dropdown-menu dropdown-menu-end", { show: dropdownOpen }]}>
                                 <li>
                                     {#if socketStore.username}
                                         <span class="dropdown-item-text">
@@ -130,7 +131,7 @@ onMount(() => {
                                     </button>
                                 </li>
                                 <li>
-                                    <a href="/settings" class="dropdown-item" class:active={page.url.pathname.startsWith("/settings")} onclick={() => (dropdownOpen = false)}>
+                                    <a href="/settings" class={[ "dropdown-item", { active: page.url.pathname.startsWith("/settings") }]} onclick={() => (dropdownOpen = false)}>
                                         <Icon name="cog" /> {$t("Settings")}
                                     </a>
                                 </li>
@@ -160,6 +161,7 @@ onMount(() => {
             {/if}
         </main>
     </div>
+    {/if}
 {/if}
 
 <ToastContainer />

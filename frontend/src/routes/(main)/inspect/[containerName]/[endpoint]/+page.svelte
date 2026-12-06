@@ -4,4 +4,6 @@ import ContainerInspectPage from "#lib/components/ContainerInspectPage.svelte";
 const containerName = $derived(page.params.containerName ?? "");
 const endpoint = $derived(page.params.endpoint ?? "");
 </script>
-<ContainerInspectPage {containerName} {endpoint} />
+{#key `${containerName}/${endpoint}`}
+    <ContainerInspectPage {containerName} {endpoint} />
+{/key}

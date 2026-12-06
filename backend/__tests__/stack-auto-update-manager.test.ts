@@ -133,12 +133,12 @@ describe("StackAutoUpdateManager cron scheduling", () => {
         await manager.deleteSettings("mystack");
     });
 
-    test("invalid cron expression is handled gracefully — no throw", async () => {
+    test("invalid cron expression rejects with ValidationError", async () => {
         const manager = new TestableStackAutoUpdateManager(stubServer);
         await expect(
             manager.setSettings("mystack", { mode: "scheduled",
                 schedule: "not-a-cron" })
-        ).resolves.toBeUndefined();
+        ).rejects.toThrow("Invalid cron schedule");
     });
 
     test("switching from scheduled to disabled cancels cron job", async () => {
@@ -353,5 +353,26 @@ describe("StackAutoUpdateManager.onImageUpdateDetected", () => {
         const fakeStack = makeStack("mystack", [], true) as Stack;
         await manager.onImageUpdateDetected(fakeStack);
         expect(applyCalled).toBe(false);
+    });
+});
+
+describe("StackAutoUpdateManager.setSettings — cron validation", () => {
+    test("rejects invalid cron expression without saving to DB", async () => {
+        const manager = new StackAutoUpdateManager(stubServerWithSend);
+        await expect(
+            manager.setSettings("badcron", { mode: "scheduled",
+                schedule: "not a valid cron" })
+        ).rejects.toThrow("Invalid cron schedule");
+
+        const saved = await manager.getSettings("badcron");
+        expect(saved.mode).toBe("disabled");
+    });
+
+    test("stopAll clears all scheduled cron jobs", async () => {
+        const manager = new StackAutoUpdateManager(stubServerWithSend);
+        await manager.setSettings("goodcron", { mode: "scheduled",
+            schedule: "0 3 * * *" });
+        manager.stopAll();
+        expect((manager as unknown as { cronJobs: Map<string, Cron> }).cronJobs.size).toBe(0);
     });
 });

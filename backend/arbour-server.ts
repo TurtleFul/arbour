@@ -21,6 +21,7 @@ import type { LooseObject } from "../common/util-common";
 import { genSecret, isDev } from "../common/util-common";
 import { generatePasswordHash } from "./password-hash";
 import type { Arguments, Config, ArbourSocket } from "./util-server";
+import { assertSafeDockerArg } from "./util-server";
 import { getDb } from "./db/index";
 import { setting as settingTable, user as userTable } from "./db/schema";
 import { eq } from "drizzle-orm";
@@ -93,6 +94,10 @@ export class ArbourServer {
     private _stackListHash = "";
     private _networkListCache: string[] | null = null;
     private _networkListCacheExpiry = 0;
+    private stackListCron? : Cron;
+    private stackDataTimer? : ReturnType<typeof setTimeout>;
+    private imageUpdateTimer? : ReturnType<typeof setTimeout>;
+    private shuttingDown = false;
 
     /**
      *
@@ -353,7 +358,7 @@ export class ArbourServer {
         this.sendInfo(socket);
 
         try {
-            this.sendStackList();
+            await this.sendStackList();
         } catch (e) {
             log.error("server", e);
         }
@@ -391,6 +396,12 @@ export class ArbourServer {
             jwtSecretRow = db.select().from(settingTable).where(eq(settingTable.key, "jwtSecret")).get()!;
             log.info("server", "Stored JWT secret into database");
         } else {
+            if (jwtSecretRow.type !== "internal") {
+                db.update(settingTable)
+                    .set({ type: "internal" })
+                    .where(eq(settingTable.key, "jwtSecret"))
+                    .run();
+            }
             log.debug("server", "Load JWT secret from database.");
         }
 
@@ -415,10 +426,14 @@ export class ArbourServer {
             }
 
             // Safety-net sync every 30 seconds — skipped automatically when nothing changed
-            new Cron("*/30 * * * * *", {
+            this.stackListCron = new Cron("*/30 * * * * *", {
                 protect: true,
-            }, () => {
-                this.sendStackList(true);
+            }, async () => {
+                try {
+                    await this.sendStackList(true);
+                } catch (e) {
+                    log.error("server", "Periodic stack list sync failed: " + e);
+                }
             });
 
             checkVersion.startInterval();
@@ -428,7 +443,7 @@ export class ArbourServer {
             });
 
             // Update stack properties every 5 Minutes
-            setTimeout(
+            this.stackDataTimer = setTimeout(
                 () => {
                     this.updateStackData(5 * 60 * 1000);
                 },
@@ -436,7 +451,7 @@ export class ArbourServer {
             );
 
             // Start first ImageUpdateCheck 1 min. after startup, and then every 6 hours
-            setTimeout(
+            this.imageUpdateTimer = setTimeout(
                 () => {
                     this.updateAvailableStackImageUpdates(6 * 60 * 60 * 1000);
                 },
@@ -449,8 +464,8 @@ export class ArbourServer {
             timeout: 30000,                   // timeout: 30 secs
             development: false,               // not in dev mode
             forceExit: true,                  // triggers process.exit() at the end of shutdown process
-            onShutdown: this.shutdownFunction,     // shutdown function (async) - e.g. for cleanup DB, ...
-            finally: this.finalFunction,            // finally function (sync) - e.g. for logging
+            onShutdown: (signal) => this.shutdownFunction(signal),     // shutdown function (async) - e.g. for cleanup DB, ...
+            finally: () => this.finalFunction(),            // finally function (sync) - e.g. for logging
         });
 
     }
@@ -613,14 +628,15 @@ export class ArbourServer {
 
         if (existing) {
             db.update(settingTable)
-                .set({ value: secret })
+                .set({ value: secret,
+                    type: "internal" })
                 .where(eq(settingTable.key, "jwtSecret"))
                 .run();
         } else {
             db.insert(settingTable)
                 .values({ key: "jwtSecret",
                     value: secret,
-                    type: "general" })
+                    type: "internal" })
                 .run();
         }
     }
@@ -638,31 +654,43 @@ export class ArbourServer {
     }
 
     async updateAvailableStackImageUpdates(updatePeriod: number) {
-        await this.checkForImageUpdates();
-
-        setTimeout(
-            () => {
-                this.updateAvailableStackImageUpdates(updatePeriod);
-            },
-            updatePeriod
-        );
+        try {
+            await this.checkForImageUpdates();
+        } catch (e) {
+            log.error("checkImageUpdates", "Periodic image update check failed: " + e);
+        } finally {
+            if (!this.shuttingDown) {
+                this.imageUpdateTimer = setTimeout(
+                    () => {
+                        this.updateAvailableStackImageUpdates(updatePeriod);
+                    },
+                    updatePeriod
+                );
+            }
+        }
     }
 
     async updateStackData(updatePeriod: number) {
-        const stackList = await Stack.getStackList(this, true);
-        for (const stack of stackList.values()) {
-            if (stack.isManagedByArbour) {
-                await stack.updateData();
+        try {
+            const stackList = await Stack.getStackList(this, true);
+            for (const stack of stackList.values()) {
+                if (stack.isManagedByArbour) {
+                    await stack.updateData();
+                }
+            }
+            log.debug("updateStackData", "Update all stacks finished.");
+        } catch (e) {
+            log.error("updateStackData", "Periodic stack data update failed: " + e);
+        } finally {
+            if (!this.shuttingDown) {
+                this.stackDataTimer = setTimeout(
+                    () => {
+                        this.updateStackData(updatePeriod);
+                    },
+                    updatePeriod
+                );
             }
         }
-        log.debug("updateStackData", "Update all stacks finished.");
-
-        setTimeout(
-            () => {
-                this.updateStackData(updatePeriod);
-            },
-            updatePeriod
-        );
     }
 
     /**
@@ -759,6 +787,7 @@ export class ArbourServer {
     }
 
     async getContainerInspectData(containerName : string): Promise<string> {
+        assertSafeDockerArg(containerName, "containerName");
         try {
             let res = await exec("docker", [ "inspect", "--format", "json", containerName ]);
 
@@ -782,9 +811,19 @@ export class ArbourServer {
      * @param signal The signal that triggered this function to be called.
      */
     async shutdownFunction(signal : string | undefined) {
+        this.shuttingDown = true;
         log.info("server", "Shutdown requested");
         log.info("server", "Called signal: " + signal);
 
+        this.stackListCron?.stop();
+        if (this.stackDataTimer) {
+            clearTimeout(this.stackDataTimer);
+        }
+        if (this.imageUpdateTimer) {
+            clearTimeout(this.imageUpdateTimer);
+        }
+        checkVersion.stopInterval();
+        this.autoUpdateManager.stopAll();
         Terminal.closeAll();
 
         await Database.close();

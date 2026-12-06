@@ -6,6 +6,8 @@ import { tn } from "#lib/stores/lang.svelte";
 import { socketStore } from "#lib/stores/socket.svelte";
 import type { SocketRes } from "#lib/types";
 import { COMPOSE_CONTEXT } from "#lib/context";
+import { modal } from "#lib/attachments/modal";
+import { escapeHtml, isSafeHttpUrl } from "#lib/sanitize";
 import { clickOutside } from "#lib/actions/clickOutside";
 import { normalizeCron } from "#lib/cron";
 import {
@@ -71,30 +73,8 @@ let serviceStats = $state<Record<string, unknown> | undefined>(undefined);
 let yamlCopied = $state(false);
 let logTimestampMode = $state<"full" | "short" | "none">((localStorage.getItem(LS_KEY) as "full" | "short" | "none") ?? "full");
 let logExpanded = $state(false);
-let logModalEl = $state<HTMLDialogElement | undefined>(undefined);
 let composeEditorOpen = $state(false);
-let composeEditorDialogEl = $state<HTMLDialogElement | undefined>(undefined);
-
-$effect(() => {
-    if (!logModalEl) {
-        return;
-    }
-    if (logExpanded) {
-        logModalEl.showModal();
-    } else {
-        logModalEl.close();
-    }
-});
-$effect(() => {
-    if (!composeEditorDialogEl) {
-        return;
-    }
-    if (composeEditorOpen) {
-        composeEditorDialogEl.showModal();
-    } else {
-        composeEditorDialogEl.close();
-    }
-});
+let loadError = $state(false);
 let containerListRef = $state<HTMLElement | undefined>(undefined);
 let progressTerminalRef = $state<ProgressTerminalInstance | undefined>(undefined);
 let stopUpdateTimeouts = false;
@@ -118,7 +98,7 @@ const agentName = $derived(socketStore.getAgentName(endpoint));
 
 const hasExitedServices = $derived(Object.values(stack.services ?? {}).some(s => s.state === "exited"));
 const hasRunningServices = $derived(Object.values(stack.services ?? {}).some(s => s.state === "running"));
-const hasInactiveServices = $derived(() => {
+const hasInactiveServices = $derived.by(() => {
     for (const name of composeDocument.services.names) {
         if (!stack.services?.[name]) {
             return true;
@@ -130,6 +110,9 @@ const hasInactiveServices = $derived(() => {
 const urls = $derived.by(() => {
     const result: { display: string; url: string }[] = [];
     for (const url of composeDocument.xArbour.urls.values) {
+        if (!isSafeHttpUrl(url)) {
+            continue;
+        }
         let display: string;
         try {
             const obj = new URL(url);
@@ -174,9 +157,20 @@ setContext(COMPOSE_CONTEXT, {
     get editorFocus() {
         return editorFocus;
     },
+    get docVersion() {
+        return docVersion;
+    },
     startComposeAction,
     stopComposeAction,
     saveStack,
+    syncYamlFromDoc() {
+        const yaml = composeDocument.toYAML();
+        if (yaml !== stack.composeYAML) {
+            stack = { ...stack,
+                composeYAML: yaml };
+        }
+        docVersion++;
+    },
     notifyDocChanged() {
         docVersion++;
     },
@@ -230,7 +224,7 @@ function startUpdateStackDataTimeout() {
 function updateStackData() {
     if (!isAdd && !isEditMode) {
         socketStore.emitAgent(endpoint, "updateStackData", stack.name, (res: SocketRes & { stack?: StackData }) => {
-            if (res.ok && res.stack) {
+            if (res.ok && res.stack && !isEditMode && !stopUpdateTimeouts) {
                 stack = res.stack;
             }
         });
@@ -261,6 +255,7 @@ function updateServiceStats() {
 }
 
 function loadStack() {
+    loadError = false;
     socketStore.emitAgent(endpoint, "getStack", stack.name, (res: SocketRes & { stack?: StackData }) => {
         if (res.ok && res.stack) {
             stack = res.stack;
@@ -268,6 +263,8 @@ function loadStack() {
             processing = false;
             loadAutoUpdateSettings();
         } else {
+            loadError = true;
+            processing = false;
             socketStore.toastRes(res);
         }
     });
@@ -355,8 +352,12 @@ function restartStack() {
 
 function updateStack() {
     showUpdateDialog = false;
+    const prune = updateDialogData.pruneAfterUpdate;
+    const pruneAll = prune && updateDialogData.pruneAllAfterUpdate;
+    updateDialogData = { pruneAfterUpdate: false,
+        pruneAllAfterUpdate: false };
     startComposeAction();
-    socketStore.emitAgent(endpoint, "updateStack", stack.name, updateDialogData.pruneAfterUpdate, updateDialogData.pruneAllAfterUpdate, (res: SocketRes) => {
+    socketStore.emitAgent(endpoint, "updateStack", stack.name, prune, pruneAll, (res: SocketRes) => {
         stopComposeAction();
         socketStore.toastRes(res);
     });
@@ -384,6 +385,7 @@ function addContainer() {
         socketStore.toastError("Container name already exists"); return;
     }
     composeDocument.services.set(newContainerName, { restart: "unless-stopped" });
+    docVersion++;
     newContainerName = "";
     setTimeout(() => {
         containerListRef?.lastElementChild?.scrollIntoView({ block: "start",
@@ -392,11 +394,26 @@ function addContainer() {
 }
 
 async function copyYAML() {
-    await navigator.clipboard.writeText(stack.composeYAML ?? "");
-    yamlCopied = true;
-    setTimeout(() => {
-        yamlCopied = false;
-    }, 2000);
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(stack.composeYAML ?? "");
+        } else {
+            const ta = document.createElement("textarea");
+            ta.value = stack.composeYAML ?? "";
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+        }
+        yamlCopied = true;
+        setTimeout(() => {
+            yamlCopied = false;
+        }, 2000);
+    } catch {
+        socketStore.toastError("Failed to copy to clipboard");
+    }
 }
 
 function stackNameToLowercase() {
@@ -511,7 +528,7 @@ onDestroy(() => {
                 <button class="btn btn-normal" title={$t("tooltipStackEdit")} disabled={processing} onclick={() => (isEditMode = true)}>
                     <Icon name="pen" /> <span class="d-none d-xl-inline">{$t("editStack")}</span>
                 </button>
-                {#if hasExitedServices || hasInactiveServices() || !stack.started}
+                {#if hasExitedServices || hasInactiveServices || !stack.started}
                     <button class="btn btn-primary" title={$t("tooltipStackStart")} disabled={processing} onclick={startStack}>
                         <Icon name="play" /> <span class="d-none d-xl-inline">{$t("startStack")}</span>
                     </button>
@@ -532,7 +549,7 @@ onDestroy(() => {
             {/if}
             {#if !isEditMode}
                 <div class="more-menu-wrap" use:clickOutside={() => (showMoreMenu = false)}>
-                    <button class="btn btn-normal more-btn" class:active={showMoreMenu} disabled={processing} onclick={() => (showMoreMenu = !showMoreMenu)}>
+                    <button class={[ "btn btn-normal more-btn", { active: showMoreMenu }]} disabled={processing} onclick={() => (showMoreMenu = !showMoreMenu)}>
                         <Icon name="ellipsis-v" />
                     </button>
                     {#if showMoreMenu}
@@ -557,7 +574,7 @@ onDestroy(() => {
 {#if urls.length > 0}
     <div class="mb-3 urls">
         {#each urls as item (item.url)}
-            <a href={item.url} target="_blank" class="url-badge">
+            <a href={item.url} target="_blank" rel="noopener noreferrer" class="url-badge">
                 <span class="badge bg-secondary text-truncate me-2">{item.display}</span>
             </a>
         {/each}
@@ -613,7 +630,7 @@ onDestroy(() => {
             {/if}
 
             <div bind:this={containerListRef}>
-                {#each Object.entries(composeDocument.services.getServices()) as [ name ] (name)}
+                {#each (docVersion >= 0 ? Object.entries(composeDocument.services.getServices()) : []) as [ name ] (name)}
                     <Container
                         {name}
                         {isEditMode}
@@ -641,8 +658,7 @@ onDestroy(() => {
                         <h4 class="mb-0">{$t("log")}</h4>
                         <div class="btn-group btn-group-sm" role="group">
                             {#each timestampOptions as opt (opt.value)}
-                                <button type="button" class="btn" class:btn-primary={logTimestampMode === opt.value}
-                                    class:btn-normal={logTimestampMode !== opt.value}
+                                <button type="button" class={[ "btn", logTimestampMode === opt.value ? "btn-primary" : "btn-normal" ]}
                                     onclick={() => {
                                         logTimestampMode = opt.value as "full" | "short" | "none"; localStorage.setItem(LS_KEY, opt.value);
                                     }}>
@@ -706,7 +722,7 @@ onDestroy(() => {
         <!-- Right column (YAML/ENV editors + Networks) -->
         <div class="col-xl-6 col-right">
             <h4 class="mb-3">{stack.composeFileName || "compose.yaml"}</h4>
-            <div class="editor-box mb-3" class:edit-mode={isEditMode}>
+            <div class={[ "editor-box mb-3", { "edit-mode": isEditMode }]}>
                 {#if isEditMode}
                     <button class="editor-overlay-btn" onclick={() => (composeEditorOpen = true)} title={$t("expand")}>
                         <Icon name="expand" />
@@ -739,7 +755,7 @@ onDestroy(() => {
             {/if}
         </div>
     </div>
-{:else if !processing}
+{:else if !processing && !loadError}
     <div class="shadow-box big-padding mb-3">
         <p>{$t("stackNotManagedByArbourMsg")}</p>
         <button class="btn btn-primary" onclick={() => (showImportDialog = true)}>
@@ -749,7 +765,7 @@ onDestroy(() => {
 {/if}
 
 <!-- Log expanded modal -->
-<dialog bind:this={logModalEl} class="log-modal" onclick={(e) => {
+<dialog {@attach modal(logExpanded)} class="log-modal" onclick={(e) => {
     if (e.target === e.currentTarget) {
         logExpanded = false;
     }
@@ -770,7 +786,7 @@ onDestroy(() => {
 </dialog>
 
 <!-- Compose editor fullscreen modal -->
-<dialog bind:this={composeEditorDialogEl} class="compose-editor-modal"
+<dialog {@attach modal(composeEditorOpen)} class="compose-editor-modal"
     onclick={(e) => {
         if (e.target === e.currentTarget) {
             composeEditorOpen = false;
@@ -862,7 +878,7 @@ onDestroy(() => {
     btnStyle="btn-primary"
 >
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    <p>{@html $t("importStackRelativePathMsg", { values: { dir: importSourceDir } })}</p>
+    <p>{@html $t("importStackRelativePathMsg", { values: { dir: escapeHtml(importSourceDir) } })}</p>
 </Confirm>
 
 <style>

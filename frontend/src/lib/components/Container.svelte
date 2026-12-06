@@ -5,6 +5,8 @@ import { tn } from "#lib/stores/lang.svelte";
 import { socketStore } from "#lib/stores/socket.svelte";
 import type { SocketRes } from "#lib/types";
 import { COMPOSE_CONTEXT } from "#lib/context";
+import { modal } from "#lib/attachments/modal";
+import { isSafeHttpUrl } from "#lib/sanitize";
 import type { ComposeContext } from "#lib/context";
 import { parseDockerPort } from "../../../../common/util-common";
 import { LABEL_STATUS_IGNORE, LABEL_IMAGEUPDATES_CHECK, LABEL_IMAGEUPDATES_IGNORE, LABEL_IMAGEUPDATES_CHANGELOG } from "../../../../common/compose-labels";
@@ -36,55 +38,29 @@ let eventLogEntries = $state<ServiceEventEntry[]>([]);
 let eventLogLoading = $state(false);
 let showUpdateDialog = $state(false);
 let showEventLogDialog = $state(false);
-let updateDialogEl = $state<HTMLDialogElement | undefined>(undefined);
-let eventLogDialogEl = $state<HTMLDialogElement | undefined>(undefined);
-
-$effect(() => {
-    if (!updateDialogEl) {
-        return;
-    }
-    if (showUpdateDialog) {
-        updateDialogEl.showModal();
-    } else {
-        updateDialogEl.close();
-    }
-});
-$effect(() => {
-    if (!eventLogDialogEl) {
-        return;
-    }
-    if (showEventLogDialog) {
-        eventLogDialogEl.showModal();
-    } else {
-        eventLogDialogEl.close();
-    }
-});
-
 const inactive = $derived(Object.keys(service).length === 0);
 
-const status = $derived(() => {
+const status = $derived.by(() => {
     const healthStatus = (service as ServiceData).health;
     return healthStatus ? healthStatus : (inactive ? "inactive" : (service as ServiceData).state);
 });
 
-const bgStyle = $derived(() => {
-    const s = status();
-    if (s === "running" || s === "healthy") {
+const bgStyle = $derived.by(() => {
+    if (status === "running" || status === "healthy") {
         return "badge-running";
     }
-    if (s === "unhealthy") {
+    if (status === "unhealthy") {
         return "bg-danger";
     }
-    if (s === "inactive") {
+    if (status === "inactive") {
         return "badge-inactive";
     }
     return "bg-secondary";
 });
 
-const started = $derived(() => {
-    const s = status();
-    return s === "starting" || s === "running" || s === "healthy" || s === "unhealthy" || s === "stopping";
-});
+const started = $derived(
+    status === "starting" || status === "running" || status === "healthy" || status === "unhealthy" || status === "stopping"
+);
 
 const composeService = $derived(ctx.composeDocument.services.getService(name));
 
@@ -209,9 +185,13 @@ function recreateService() {
 
 function updateService() {
     showUpdateDialog = false;
+    const prune = updateDialogData.pruneAfterUpdate;
+    const pruneAll = prune && updateDialogData.pruneAllAfterUpdate;
+    updateDialogData = { pruneAfterUpdate: false,
+        pruneAllAfterUpdate: false };
     ctx.startComposeAction();
     socketStore.emitAgent(ctx.endpoint, "updateService", ctx.stack.name, name,
-        updateDialogData.pruneAfterUpdate, updateDialogData.pruneAllAfterUpdate,
+        prune, pruneAll,
         (res: SocketRes) => {
             ctx.stopComposeAction();
             socketStore.toastRes(res);
@@ -221,11 +201,13 @@ function updateService() {
 function skipCurrentUpdate() {
     showUpdateDialog = false;
     composeService.labels.set(LABEL_IMAGEUPDATES_IGNORE, (service as ServiceData).remoteImageDigest);
+    ctx.syncYamlFromDoc();
     ctx.saveStack();
 }
 
 function remove() {
     ctx.composeDocument.services.delete(name);
+    ctx.notifyDocChanged();
 }
 
 function updateIgnoreStatus(checked: boolean) {
@@ -235,6 +217,7 @@ function updateIgnoreStatus(checked: boolean) {
         composeService.labels.delete(LABEL_STATUS_IGNORE);
         composeService.labels.removeIfEmpty();
     }
+    ctx.notifyDocChanged();
 }
 
 function updateCheckImageUpdates(checked: boolean) {
@@ -244,6 +227,7 @@ function updateCheckImageUpdates(checked: boolean) {
     } else {
         composeService.labels.set(LABEL_IMAGEUPDATES_CHECK, false);
     }
+    ctx.notifyDocChanged();
 }
 
 function updateChangelogLink(link: string) {
@@ -253,6 +237,7 @@ function updateChangelogLink(link: string) {
         composeService.labels.delete(LABEL_IMAGEUPDATES_CHANGELOG);
         composeService.labels.removeIfEmpty();
     }
+    ctx.notifyDocChanged();
 }
 </script>
 
@@ -282,7 +267,7 @@ function updateChangelogLink(link: string) {
                         }}>
                         <Icon name="heartbeat" />
                     </button>
-                    {#if started()}
+                    {#if started}
                         <a class="btn btn-sm btn-normal" title={$t("tooltipServiceLog")} href={logLink()}>
                             <Icon name="file-lines" />
                         </a>
@@ -298,13 +283,13 @@ function updateChangelogLink(link: string) {
 
             {#if !isEditMode}
                 <div class="btn-group">
-                    {#if !started() && !inactive}
+                    {#if !started && !inactive}
                         <button type="button" class="btn btn-sm btn-success" title={$t("tooltipServiceStart")}
                             disabled={ctx.processing} onclick={startService}>
                             <Icon name="play" />
                         </button>
                     {/if}
-                    {#if started()}
+                    {#if started}
                         <button type="button" class="btn btn-sm btn-danger" title={$t("tooltipServiceStop")}
                             disabled={ctx.processing} onclick={stopService}>
                             <Icon name="stop" />
@@ -330,13 +315,13 @@ function updateChangelogLink(link: string) {
                     <span class="running-version" title={(service as ServiceData).imageId}>({(service as ServiceData).imageVersion})</span>
                 {/if}
             </div>
-            {#if started()}
+            {#if started}
                 <div class="status-text">{(service as ServiceData).status}</div>
             {/if}
         </div>
         <div class="badges">
-            <span class="badge {bgStyle()}">{status()}</span>
-            {#if started()}
+            <span class={[ "badge", bgStyle ]}>{status}</span>
+            {#if started}
                 {#each composeService.get("ports", [], true) as port (port)}
                     <a href={parsePort(port).url} target="_blank" class="port-link">
                         <span class="badge bg-secondary">{parsePort(port).display}</span>
@@ -374,7 +359,7 @@ function updateChangelogLink(link: string) {
             <div class="config">
                 <div class="config-section">
                     <h5>{$t("dockerImage")}</h5>
-                    <input class="form-control" bind:value={composeService.image} list="image-datalist-{name}" />
+                    <input class="form-control" bind:value={composeService.image} oninput={() => ctx.notifyDocChanged()} list="image-datalist-{name}" />
                     <datalist id="image-datalist-{name}">
                         <option value="louislam/uptime-kuma:1"></option>
                     </datalist>
@@ -392,7 +377,7 @@ function updateChangelogLink(link: string) {
 
                 <div class="config-section">
                     <h5>{$t("restartPolicy")}</h5>
-                    <select class="form-select" bind:value={composeService.restart}>
+                    <select class="form-select" bind:value={composeService.restart} onchange={() => ctx.notifyDocChanged()}>
                         <option value="always">{$t("restartPolicyAlways")}</option>
                         <option value="unless-stopped">{$t("restartPolicyUnlessStopped")}</option>
                         <option value="on-failure">{$t("restartPolicyOnFailure")}</option>
@@ -440,7 +425,7 @@ function updateChangelogLink(link: string) {
 </div>
 
 <!-- Image update dialog -->
-<dialog bind:this={updateDialogEl} class="update-dialog" onclose={() => (showUpdateDialog = false)}
+<dialog {@attach modal(showUpdateDialog)} class="update-dialog" onclose={() => (showUpdateDialog = false)}
     onclick={(e) => {
         if (e.target === e.currentTarget) {
             showUpdateDialog = false;
@@ -456,10 +441,10 @@ function updateChangelogLink(link: string) {
                     <h6>{$t("image")}</h6>
                     <span>{composeService.image}</span>
                 </div>
-                {#if changelogLink}
+                {#if changelogLink && isSafeHttpUrl(changelogLink)}
                     <div class="mb-3">
                         <h6>{$t("changelog")}</h6>
-                        <a href={changelogLink} target="_blank">{changelogLink}</a>
+                        <a href={changelogLink} target="_blank" rel="noopener noreferrer">{changelogLink}</a>
                     </div>
                 {/if}
                 <div class="form-check">
@@ -490,7 +475,7 @@ function updateChangelogLink(link: string) {
 </dialog>
 
 <!-- Event log dialog -->
-<dialog bind:this={eventLogDialogEl} class="event-log-dialog" onclose={() => (showEventLogDialog = false)}
+<dialog {@attach modal(showEventLogDialog)} class="event-log-dialog" onclose={() => (showEventLogDialog = false)}
     onclick={(e) => {
         if (e.target === e.currentTarget) {
             showEventLogDialog = false;

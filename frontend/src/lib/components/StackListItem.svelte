@@ -15,7 +15,8 @@ const url = $derived(
 const isActive = $derived(page.url.pathname === url);
 </script>
 
-<a href={url} class="item" class:active={isActive} class:disabled={!stack.isManagedByArbour}>
+<a href={url} class={[ "item", { active: isActive,
+    disabled: !stack.isManagedByArbour }]}>
     <span class="uptime-wrap me-2"><Uptime {stack} fixedWidth={true} /></span>
     <div class="title">
         <span class="name">{stack.name}</span>

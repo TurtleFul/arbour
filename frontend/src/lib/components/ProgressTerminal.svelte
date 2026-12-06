@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onDestroy } from "svelte";
 import { t } from "svelte-i18n";
 import { fly } from "svelte/transition";
 import Terminal from "./Terminal.svelte";
@@ -43,19 +44,23 @@ export function show() {
 }
 
 export function hideWithTimeout() {
+    clearTimeout(hideTimer);
     if (autoHideTimeout > 0) {
         hideTimer = setTimeout(() => {
             showTerminal = false;
         }, autoHideTimeout);
     }
 }
+
+onDestroy(() => {
+    clearTimeout(hideTimer);
+});
 </script>
 
 <div class="progress-terminal">
     <button
         type="button"
-        class="terminal-header"
-        class:open={showTerminal}
+        class={[ "terminal-header", { open: showTerminal }]}
         onclick={() => (showTerminal = !showTerminal)}
     >
         <Icon name={showTerminal ? "chevron-down" : "chevron-right"} />

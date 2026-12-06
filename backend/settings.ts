@@ -72,6 +72,8 @@ export class Settings {
         Settings.deleteCache([ key ]);
     }
 
+    static readonly INTERNAL_KEYS = new Set([ "jwtSecret" ]);
+
     static async getSettings(type: string): Promise<LooseObject> {
         const rows = getDb().select({ key: setting.key,
             value: setting.value })
@@ -81,6 +83,9 @@ export class Settings {
 
         const result: LooseObject = {};
         for (const row of rows) {
+            if (type !== "internal" && Settings.INTERNAL_KEYS.has(row.key)) {
+                continue;
+            }
             try {
                 result[row.key] = JSON.parse(row.value as string);
             } catch (_) {
@@ -91,7 +96,9 @@ export class Settings {
     }
 
     static async setSettings(type: string, data: LooseObject) {
-        const keys = Object.keys(data);
+        const keys = Object.keys(data).filter(
+            (k) => type === "internal" || !Settings.INTERNAL_KEYS.has(k)
+        );
         if (keys.length === 0) {
             return;
         }

@@ -20,6 +20,9 @@ export class ImageRepository {
 
         if (!!imageInfo.localDigest && !image.startsWith("sha256:")) {
             const resRemote = await exec("skopeo", [ "inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image ]);
+            if (resRemote.exitCode !== 0) {
+                throw new Error(resRemote.stderr.trim() || `skopeo inspect failed with exit code ${resRemote.exitCode}`);
+            }
 
             let remoteDigest = "";
             if (resRemote.stdout) {
@@ -41,7 +44,7 @@ export class ImageRepository {
         let localId = "";
         let version = "";
         const localDigests: string[] = [];
-        if (resLocal.stdout) {
+        if (resLocal.exitCode === 0 && resLocal.stdout) {
             const localInspect = JSON.parse(resLocal.stdout);
             if (Array.isArray(localInspect) && localInspect[0]) {
                 localId = localInspect[0].Id;

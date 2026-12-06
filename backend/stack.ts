@@ -3,7 +3,7 @@ import fs, { promises as fsAsync } from "fs";
 import { log } from "./log";
 import yaml from "yaml";
 import type { ArbourSocket } from "./util-server";
-import { fileExists, ValidationError } from "./util-server";
+import { assertSafeDockerArg, fileExists, ValidationError } from "./util-server";
 import path from "path";
 import {
     acceptedComposeFileNames,
@@ -53,12 +53,35 @@ export class Stack {
         this._composeYAML = composeYAML;
         this._composeENV = composeENV;
 
-        // Check if compose file name is different from compose.yaml
-        for (const filename of acceptedComposeFileNames) {
-            if (fs.existsSync(path.join(this.path, filename))) {
-                this._composeFileName = filename;
-                break;
+        // Only probe the filesystem if the name resolves safely inside stacksDir
+        if (Stack.isSafeStackName(name, server.stacksDir)) {
+            // Check if compose file name is different from compose.yaml
+            for (const filename of acceptedComposeFileNames) {
+                if (fs.existsSync(path.join(this.path, filename))) {
+                    this._composeFileName = filename;
+                    break;
+                }
             }
+        }
+    }
+
+    static isSafeStackName(stackName: string, stacksDir?: string): boolean {
+        if (!stackName || !/^[a-z0-9_-]+$/.test(stackName)) {
+            return false;
+        }
+        if (stacksDir) {
+            const resolvedBase = path.resolve(stacksDir);
+            const resolvedDir = path.resolve(resolvedBase, stackName);
+            if (!resolvedDir.startsWith(resolvedBase + path.sep)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static assertValidStackName(stackName: string, stacksDir?: string): void {
+        if (!Stack.isSafeStackName(stackName, stacksDir)) {
+            throw new ValidationError("Stack name can only contain [a-z][0-9] _ - only");
         }
     }
 
@@ -162,17 +185,25 @@ export class Stack {
             }
             args.push("config", "--dry-run");
 
-            await exec("docker", args, { cwd: this.path });
+            const res = await exec("docker", args, { cwd: this.path });
+            if (res.exitCode !== 0) {
+                let valMsg = res.stderr.trim() || res.stdout.trim() || `docker compose config exited with code ${res.exitCode}`;
+                valMsg = valMsg.replace(/^validating .*?: /, "");
+                throw new ValidationError(valMsg);
+            }
         } catch (e) {
+            if (e instanceof ValidationError) {
+                throw e;
+            }
             log.warn("validate", e);
 
-            let valMsg = (e as { stderr: string }).stderr?.trim();
+            let valMsg = (e as { stderr?: string }).stderr?.trim();
             if (valMsg) {
                 // remove prefix
                 valMsg = valMsg.replace(/^validating .*?: /, "");
             }
 
-            throw new ValidationError(valMsg);
+            throw new ValidationError(valMsg || (e instanceof Error ? e.message : "Validation failed"));
         } finally {
             // delete the temporary files
 
@@ -237,6 +268,7 @@ export class Stack {
      * @param isAdd
      */
     async save(isAdd : boolean) {
+        Stack.assertValidStackName(this.name, this.server.stacksDir);
         let dir = this.path;
 
         // Check if the name is used if isAdd
@@ -291,6 +323,7 @@ export class Stack {
     }
 
     async delete(socket: ArbourSocket) : Promise<number> {
+        Stack.assertValidStackName(this.name, this.server.stacksDir);
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down", "--remove-orphans" ], this.path);
         if (exitCode !== 0) {
@@ -306,10 +339,30 @@ export class Stack {
         return exitCode;
     }
 
+    private resolveComposeCwd(): string | undefined {
+        if (Stack.isSafeStackName(this.name, this.server.stacksDir) && fs.existsSync(this.path)) {
+            return this.path;
+        }
+        if (this._configFilePath) {
+            const firstFile = this._configFilePath.split(",")[0]?.trim();
+            if (firstFile) {
+                const dir = path.dirname(firstFile);
+                if (fs.existsSync(dir)) {
+                    return dir;
+                }
+            }
+        }
+        return undefined;
+    }
+
     async getServiceStats(): Promise<Map<string, StatsData>> {
         const serviceStats = new Map<string, StatsData>();
         try {
-            const statsRes = await exec("docker", [ "compose", "stats", "--no-stream", "--format", "json" ], { cwd: this.path });
+            const cwd = this.resolveComposeCwd();
+            const args = cwd
+                ? [ "compose", "stats", "--no-stream", "--format", "json" ]
+                : [ "compose", "-p", this.name, "stats", "--no-stream", "--format", "json" ];
+            const statsRes = await exec("docker", args, cwd ? { cwd } : undefined);
 
             if (statsRes.stdout) {
                 const statsLines = statsRes.stdout.split("\n");
@@ -342,9 +395,20 @@ export class Stack {
         const composeDocument = this.composeDocument;
 
         try {
-            const res = await exec("docker", [ "compose", "ps", "--all", "--format", "json" ], { cwd: this.path });
+            const cwd = this.resolveComposeCwd();
+            const args = cwd
+                ? [ "compose", "ps", "--all", "--format", "json" ]
+                : [ "compose", "-p", this.name, "ps", "--all", "--format", "json" ];
+            const res = await exec("docker", args, cwd ? { cwd } : undefined);
 
-            if (!res.stdout) {
+            if (!res.stdout.trim()) {
+                if (res.exitCode === 0) {
+                    this._services = new Map();
+                    this._unhealthy = false;
+                    this._recreateNecessary = false;
+                    this._imageUpdatesAvailable = false;
+                    this._status = this.isManagedByArbour ? CREATED_FILE : UNKNOWN;
+                }
                 return;
             }
 
@@ -524,7 +588,10 @@ export class Stack {
 
         // Use cached stack list?
         if (useCacheForManaged && this.managedStackList.size > 0) {
-            stackList = this.managedStackList;
+            stackList = new Map(this.managedStackList);
+            for (const stack of stackList.values()) {
+                stack._status = CREATED_FILE;
+            }
         } else {
             stackList = new Map<string, Stack>();
 
@@ -593,6 +660,7 @@ export class Stack {
     }
 
     static async getStack(server: ArbourServer, stackName: string, useCache = true) : Promise<Stack> {
+        Stack.assertValidStackName(stackName, server.stacksDir);
         let dir = path.join(server.stacksDir, stackName);
 
         if (useCache) {
@@ -655,6 +723,7 @@ export class Stack {
     }
 
     async stopService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "stop", service ], this.path);
         if (exitCode !== 0) {
@@ -664,6 +733,7 @@ export class Stack {
     }
 
     async startService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "start", service ], this.path);
         if (exitCode !== 0) {
@@ -671,12 +741,13 @@ export class Stack {
         }
 
         // Update image infos
-        this.updateImageInfos();
+        await this.updateImageInfos();
 
         return exitCode;
     }
 
     async restartService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "restart", service ], this.path);
         if (exitCode !== 0) {
@@ -687,6 +758,7 @@ export class Stack {
     }
 
     async recreateService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--force-recreate", service ], this.path);
         if (exitCode !== 0) {
@@ -715,7 +787,7 @@ export class Stack {
         // If the stack is running, restart it
         await this.updateData();
         if (this.isStarted) {
-            sleep(500); // sleep to wait for terminal output finished
+            await sleep(500); // sleep to wait for terminal output finished
 
             exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
             if (exitCode !== 0) {
@@ -729,7 +801,7 @@ export class Stack {
         }
 
         if (pruneAfterUpdate) {
-            sleep(500); // sleep to wait for terminal output finished
+            await sleep(500); // sleep to wait for terminal output finished
 
             const dockerParams = [ "image", "prune", "-f" ];
             if (pruneAllAfterUpdate) {
@@ -746,13 +818,14 @@ export class Stack {
     }
 
     async updateService(socket: ArbourSocket, service: string, pruneAfterUpdate: boolean, pruneAllAfterUpdate: boolean) {
+        assertSafeDockerArg(service, "service");
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "pull", service ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to pull, please check the terminal output for more information.");
         }
 
-        sleep(500); // sleep to wait for terminal output finished
+        await sleep(500); // sleep to wait for terminal output finished
 
         exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans", service ], this.path);
         if (exitCode !== 0) {
@@ -760,7 +833,7 @@ export class Stack {
         }
 
         if (pruneAfterUpdate) {
-            sleep(500); // sleep to wait for terminal output finished
+            await sleep(500); // sleep to wait for terminal output finished
 
             const dockerParams = [ "image", "prune", "-f" ];
             if (pruneAllAfterUpdate) {
@@ -799,6 +872,8 @@ export class Stack {
     }
 
     async joinContainerTerminal(socket: ArbourSocket, serviceName: string, shell : string = "sh", index: number = 0) {
+        assertSafeDockerArg(serviceName, "serviceName");
+        assertSafeDockerArg(shell, "shell");
         const terminalName = getContainerTerminalName(socket.endpoint, this.name, serviceName, shell, index);
         let terminal = Terminal.getTerminal(terminalName);
 
@@ -814,6 +889,7 @@ export class Stack {
     }
 
     async joinContainerLog(socket: ArbourSocket, serviceName: string, index: number = 0) {
+        assertSafeDockerArg(serviceName, "serviceName");
         const terminalName = getContainerLogName(socket.endpoint, this.name, serviceName, index);
         let terminal = Terminal.getTerminal(terminalName);
 

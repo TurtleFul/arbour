@@ -5,4 +5,6 @@ const stackName = $derived(page.params.stackName ?? "");
 const serviceName = $derived(page.params.serviceName ?? "");
 const endpoint = $derived(page.params.endpoint ?? "");
 </script>
-<ContainerLogPage {stackName} {serviceName} {endpoint} />
+{#key `${stackName}/${serviceName}/${endpoint}`}
+    <ContainerLogPage {stackName} {serviceName} {endpoint} />
+{/key}

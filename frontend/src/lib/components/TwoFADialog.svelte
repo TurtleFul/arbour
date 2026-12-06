@@ -3,6 +3,7 @@ import { onMount } from "svelte";
 import { t } from "svelte-i18n";
 import { socketStore } from "#lib/stores/socket.svelte";
 import Confirm from "./Confirm.svelte";
+import { modal } from "#lib/attachments/modal";
 import type { SocketRes } from "#lib/types";
 import QRCode from "qrcode";
 
@@ -16,21 +17,9 @@ let twoFAStatus = $state<boolean | null>(null);
 let token = $state("");
 let showURI = $state(false);
 let qrDataUrl = $state("");
-let dialogEl: HTMLDialogElement;
 
 let confirmEnableOpen = $state(false);
 let confirmDisableOpen = $state(false);
-
-$effect(() => {
-    if (!dialogEl) {
-        return;
-    }
-    if (open) {
-        dialogEl.showModal();
-    } else {
-        dialogEl.close();
-    }
-});
 
 $effect(() => {
     if (!uri) {
@@ -118,10 +107,10 @@ function disable2FA() {
 </script>
 
 <dialog
-    bind:this={dialogEl}
+    {@attach modal(open)}
     onclose={() => (open = false)}
     onclick={(e) => {
-        if (e.target === dialogEl) {
+        if (e.target === e.currentTarget) {
             close();
         }
     }}

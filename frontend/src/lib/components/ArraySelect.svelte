@@ -1,6 +1,9 @@
 <script lang="ts">
+import { getContext } from "svelte";
 import { t } from "svelte-i18n";
 import Icon from "./Icon.svelte";
+import { COMPOSE_CONTEXT } from "#lib/context";
+import type { ComposeContext } from "#lib/context";
 import type { ComposeArray } from "../../../../common/compose-document";
 
 const { composeArray, displayName, options } : {
@@ -9,7 +12,11 @@ const { composeArray, displayName, options } : {
     options: string[];
 } = $props();
 
-const array = $derived(composeArray.composeData.data as string[]);
+const ctx = getContext<ComposeContext | undefined>(COMPOSE_CONTEXT);
+const array = $derived.by(() => {
+    void ctx?.docVersion;
+    return composeArray.composeData.data as string[];
+});
 </script>
 
 <div>
@@ -17,19 +24,25 @@ const array = $derived(composeArray.composeData.data as string[]);
         <ul class="list-group">
             {#each array as value, index (index)}
                 <li class="list-group-item">
-                    <select bind:value={array[index]} class="domain-input">
+                    <select bind:value={array[index]} onchange={() => ctx?.notifyDocChanged()} class="domain-input">
                         <option value="">{$t("Select a network...")}</option>
                         {#each options as opt (opt)}
                             <option value={opt}>{opt}</option>
                         {/each}
                     </select>
-                    <button type="button" class="remove-btn" onclick={() => composeArray.delete(index)}>
+                    <button type="button" class="remove-btn" onclick={() => {
+                        composeArray.delete(index);
+                        ctx?.notifyDocChanged();
+                    }}>
                         <Icon name="times" class="text-danger" />
                     </button>
                 </li>
             {/each}
         </ul>
-        <button class="btn btn-sm mt-3" type="button" onclick={() => composeArray.add("")}>
+        <button class="btn btn-sm mt-3" type="button" onclick={() => {
+            composeArray.add("");
+            ctx?.notifyDocChanged();
+        }}>
             {$t("addListItem", { values: { 0: displayName } })}
         </button>
     {:else}

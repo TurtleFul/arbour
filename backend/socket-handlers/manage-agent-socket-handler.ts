@@ -14,7 +14,7 @@ export class ManageAgentSocketHandler extends SocketHandler {
                 log.debug("manage-agent-socket-handler", "addAgent");
                 checkLogin(socket);
 
-                if (typeof(requestData) !== "object") {
+                if (typeof(requestData) !== "object" || requestData === null) {
                     throw new Error("Data must be an object");
                 }
 

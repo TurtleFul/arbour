@@ -19,6 +19,7 @@ let filterOpen = $state(false);
 let windowTop = $state(0);
 
 const agentStackList = $derived.by(() => {
+    void socketStore.stackFilterVersion;
     let result: SimpleStackData[] = Object.values(socketStore.completeStackList);
 
     result = result.filter(stack => {
@@ -112,7 +113,12 @@ const agentStackList = $derived.by(() => {
         });
 });
 
-const filtersActive = $derived(socketStore.stackFilter.isFilterSelected() || searchText !== "");
+const hasSelectedFilters = $derived.by(() => {
+    void socketStore.stackFilterVersion;
+    return socketStore.stackFilter.isFilterSelected();
+});
+
+const filtersActive = $derived(hasSelectedFilters || searchText !== "");
 
 const boxStyle = $derived(
     embedded
@@ -150,7 +156,7 @@ onDestroy(() => {
 });
 </script>
 
-<div class="shadow-box mb-3" class:sticky-box={embedded} style={boxStyle}>
+<div class={[ "shadow-box mb-3", { "sticky-box": embedded }]} style={boxStyle}>
     <div class="list-header">
         <div class="header-row">
             <div class="input-group search-wrap">
@@ -160,7 +166,8 @@ onDestroy(() => {
                 <input class="form-control" bind:value={searchText} placeholder={$t("search")} autocomplete="off" />
 
                 <div class="filter-wrap">
-                    <button class="btn btn-normal" class:active={filterOpen} class:filter-active={filtersActive} onclick={() => (filterOpen = !filterOpen)}
+                    <button class={[ "btn btn-normal", { active: filterOpen,
+                        "filter-active": filtersActive }]} onclick={() => (filterOpen = !filterOpen)}
                         title={$t("filter")}>
                         <Icon name="filter" />
                     </button>
@@ -168,26 +175,25 @@ onDestroy(() => {
                     {#if filterOpen}
                         <div class="dropdown-menu show dropdown-menu-end filter-dropdown" role="menu" tabindex="-1"
                             onmouseleave={() => (filterOpen = false)}>
-                            <button class="dropdown-item" disabled={!socketStore.stackFilter.isFilterSelected()}
+                            <button class="dropdown-item" disabled={!hasSelectedFilters}
                                 onclick={() => {
                                     socketStore.stackFilter.clear();
-                                    socketStore.stackFilter = socketStore.stackFilter;
+                                    socketStore.notifyStackFilterChanged();
                                 }}>
                                 <Icon name="xmark" /> {$t("clearFilter")}
                             </button>
                             <hr class="dropdown-divider" />
                             {#each socketStore.stackFilter.categories as category (category.label)}
-                                {#if category.hasOptions()}
+                                {#if socketStore.stackFilterVersion >= 0 && category.hasOptions()}
                                     <div class="filter-group">
                                         <div class="filter-group-label">{$tn(category.label, 2)}</div>
                                         {#each Object.entries(category.options) as [ key, value ] (value)}
                                             <div class="form-check form-switch filter-option">
                                                 <input id="filter-{category.label}-{value}" class="form-check-input" type="checkbox"
-                                                    checked={category.selected.has(value as never)}
+                                                    checked={socketStore.stackFilterVersion >= 0 && category.selected.has(value as never)}
                                                     onchange={() => {
                                                         category.toggleSelected(value as never);
-                                                        // Force reactivity since category.selected is a standard Set
-                                                        socketStore.stackFilter = socketStore.stackFilter;
+                                                        socketStore.notifyStackFilterChanged();
                                                     }} />
                                                 <label class="form-check-label" for="filter-{category.label}-{value}">{$t(key)}</label>
                                             </div>
@@ -207,7 +213,7 @@ onDestroy(() => {
     </div>
 
     <div class="stack-list">
-        {#if agentStackList.length > 0 && agentStackList[0].stacks.length === 0}
+        {#if Object.keys(socketStore.completeStackList).length === 0}
             <div class="empty-msg">
                 <a href="/compose">{$t("addFirstStackMsg")}</a>
             </div>
@@ -215,9 +221,9 @@ onDestroy(() => {
 
         {#each agentStackList as agent (agent.endpoint)}
             {@const grouped = socketStore.agentCount > 1}
-            <div class="agent-group" class:grouped>
+            <div class={[ "agent-group", { grouped }]}>
                 {#if grouped}
-                    <button class="agent-header" class:closed={closedAgents.get(agent.endpoint)}
+                    <button class={[ "agent-header", { closed: closedAgents.get(agent.endpoint) }]}
                         onclick={() => toggleAgent(agent.endpoint)}>
                         <Icon name={closedAgents.get(agent.endpoint) ? "chevron-right" : "chevron-down"} class="agent-chevron" />
                         <span class="agent-name">{socketStore.getAgentName(agent.endpoint)}</span>

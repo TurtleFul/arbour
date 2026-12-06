@@ -384,3 +384,49 @@ describe("Stack.save()", () => {
         }
     });
 });
+
+// ---------------------------------------------------------------------------
+// Path traversal protection
+// ---------------------------------------------------------------------------
+
+describe("Stack path traversal protection", () => {
+    test("getStack rejects traversal and invalid names before touching FS", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        try {
+            const server = mockServer(tmpDir);
+            for (const badName of [ "../data", "../../etc", "foo/bar", "", "..", "." ]) {
+                await expect(Stack.getStack(server, badName, false)).rejects.toBeInstanceOf(ValidationError);
+            }
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+
+    test("save(true) rejects traversal names without creating directories outside stacksDir", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        const stacksDir = path.join(tmpDir, "stacks");
+        fs.mkdirSync(stacksDir);
+        const escapedDir = path.join(tmpDir, "escaped");
+        try {
+            const stack = new Stack(mockServer(stacksDir), "../escaped", "services:\n  web:\n    image: nginx\n", "");
+            await expect(stack.save(true)).rejects.toBeInstanceOf(ValidationError);
+            expect(fs.existsSync(escapedDir)).toBe(false);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+
+    test("delete() rejects traversal names", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        try {
+            const stack = new Stack(mockServer(tmpDir), "../data", "", "");
+            const fakeSocket = { endpoint: "" } as never;
+            await expect(stack.delete(fakeSocket)).rejects.toBeInstanceOf(ValidationError);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+});

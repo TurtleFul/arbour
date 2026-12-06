@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import { t } from "svelte-i18n";
+import { modal } from "#lib/attachments/modal";
 
 let {
     open = $bindable(false),
@@ -22,19 +23,6 @@ let {
     children?: Snippet;
 } = $props();
 
-let dialogEl: HTMLDialogElement;
-
-$effect(() => {
-    if (!dialogEl) {
-        return;
-    }
-    if (open) {
-        dialogEl.showModal();
-    } else {
-        dialogEl.close();
-    }
-});
-
 function yes() {
     open = false;
     onyes?.();
@@ -47,10 +35,10 @@ function no() {
 </script>
 
 <dialog
-    bind:this={dialogEl}
+    {@attach modal(open)}
     onclose={() => (open = false)}
     onclick={(e) => {
-        if (e.target === dialogEl) {
+        if (e.target === e.currentTarget) {
             no();
         }
     }}
