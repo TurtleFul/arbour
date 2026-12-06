@@ -1,17 +1,22 @@
 .env
 node_modules
 .idea
-data
-stacks
-tmp
+/data
+/stacks
+/tmp
 /private
 
 .git
 .gitignore
+.githooks
+.github
+.dagger
+.svelte-kit
 docker
 .editorconfig
-.eslintrc.cjs
+eslint.config.js
+tsconfig.tsbuildinfo
+*.tar
 README.md
 CLAUDE.md
 docs
-.github

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.13] — 2026-12-06
+
+### Fixed
+- Mobile `/stacks` route returning 404 in Docker builds: unanchored `stacks` in `.gitignore`, `.dockerignore`, and `.dagger/src/index.ts` silently excluded `frontend/src/routes/stacks/+page.svelte` from Git and CI builds. Anchored `/data`, `/stacks`, and `/tmp` and tracked the `/stacks` route.
+- Restored the `CI` job name in `.github/workflows/ci.yml` to match `main` branch protection rules.
+
+### Changed
+- Tidied `.dockerignore` (excluded `.svelte-kit`, `.dagger`, `.githooks`, `eslint.config.js`, `tsconfig.tsbuildinfo`, `*.tar`) and removed stale Vue/ESLint ignore entries.
+
 ## [0.5.12] — 2026-12-06
 
 ### Changed

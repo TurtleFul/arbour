@@ -17,12 +17,12 @@ const SOURCE_EXCLUDES = [
     "node_modules",
     ".dagger/sdk",
     ".dagger/node_modules",
-    "data",
-    "stacks",
-    "frontend-dist",
+    "/data",
+    "/stacks",
+    "/frontend-dist",
     ".git",
-    "tmp",
-    "private",
+    "/tmp",
+    "/private",
 ];
 
 @object()

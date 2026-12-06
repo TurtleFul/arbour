@@ -20,7 +20,7 @@ env:
 
 jobs:
   ci:
-    name: Lint, typecheck, test & build
+    name: CI
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

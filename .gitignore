@@ -2,9 +2,9 @@
 .env
 node_modules
 .idea
-data
-stacks
-tmp
+/data
+/stacks
+/tmp
 /private
 
 # Git only
@@ -20,4 +20,3 @@ CLAUDE.md
 
 # SvelteKit generated
 .svelte-kit/
-frontend/components.d.ts
