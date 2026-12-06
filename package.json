@@ -1,6 +1,6 @@
 {
     "name": "arbour",
-    "version": "0.5.11",
+    "version": "0.5.12",
     "type": "module",
     "imports": {
         "#lib/*": "./frontend/src/lib/*"
