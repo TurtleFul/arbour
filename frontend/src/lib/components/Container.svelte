@@ -152,33 +152,33 @@ function triggerBadge(trigger: string): string {
 }
 
 function stopService() {
-    ctx.startComposeAction();
+    ctx.startComposeAction(`${$t("stopStack")} — ${name}`);
     socketStore.emitAgent(ctx.endpoint, "stopService", ctx.stack.name, name, (res: SocketRes) => {
-        ctx.stopComposeAction();
+        ctx.stopComposeAction(res.ok);
         socketStore.toastRes(res);
     });
 }
 
 function startService() {
-    ctx.startComposeAction();
+    ctx.startComposeAction(`${$t("startStack")} — ${name}`);
     socketStore.emitAgent(ctx.endpoint, "startService", ctx.stack.name, name, (res: SocketRes) => {
-        ctx.stopComposeAction();
+        ctx.stopComposeAction(res.ok);
         socketStore.toastRes(res);
     });
 }
 
 function restartService() {
-    ctx.startComposeAction();
+    ctx.startComposeAction(`${$t("restartStack")} — ${name}`);
     socketStore.emitAgent(ctx.endpoint, "restartService", ctx.stack.name, name, (res: SocketRes) => {
-        ctx.stopComposeAction();
+        ctx.stopComposeAction(res.ok);
         socketStore.toastRes(res);
     });
 }
 
 function recreateService() {
-    ctx.startComposeAction();
+    ctx.startComposeAction(`${$t("recreate")} — ${name}`);
     socketStore.emitAgent(ctx.endpoint, "recreateService", ctx.stack.name, name, (res: SocketRes) => {
-        ctx.stopComposeAction();
+        ctx.stopComposeAction(res.ok);
         socketStore.toastRes(res);
     });
 }
@@ -189,11 +189,11 @@ function updateService() {
     const pruneAll = prune && updateDialogData.pruneAllAfterUpdate;
     updateDialogData = { pruneAfterUpdate: false,
         pruneAllAfterUpdate: false };
-    ctx.startComposeAction();
+    ctx.startComposeAction(`${$t("updateStack")} — ${name}`);
     socketStore.emitAgent(ctx.endpoint, "updateService", ctx.stack.name, name,
         prune, pruneAll,
         (res: SocketRes) => {
-            ctx.stopComposeAction();
+            ctx.stopComposeAction(res.ok);
             socketStore.toastRes(res);
         });
 }

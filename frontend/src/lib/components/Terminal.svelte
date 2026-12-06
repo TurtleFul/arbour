@@ -33,9 +33,11 @@ let fitAddon: FitAddon;
 let resizeObserver: ResizeObserver | undefined;
 let terminalInputBuffer = "";
 let cursorPosition = 0;
-// Plain (non-reactive) flag, won't re-trigger $effect. Set on the first
+// Plain (non-reactive) flags, won't re-trigger $effect. Set on the first
 // successful fit+bind (once the container has a size), not in onMount.
 let mounted = false;
+let boundEndpoint = "";
+let boundName = "";
 
 function makeTimestampTransform(m: string): ((data: string) => string) | null {
     if (m === "full") {
@@ -59,6 +61,12 @@ function clearTerminal() {
     cursorPosition = 0;
 }
 
+function resetTerminal() {
+    terminal.reset();
+    terminalInputBuffer = "";
+    cursorPosition = 0;
+}
+
 function removeInput() {
     const backspaceCount = terminalInputBuffer.length;
     terminal.write("\b \b".repeat(backspaceCount));
@@ -70,6 +78,11 @@ function bind(ep?: string, n?: string) {
     const resolvedEndpoint = ep ?? endpoint;
     const resolvedName = n ?? name;
     if (resolvedName) {
+        if (boundName && (boundName !== resolvedName || boundEndpoint !== resolvedEndpoint)) {
+            socketStore.unbindTerminal(boundEndpoint, boundName, terminal);
+        }
+        boundEndpoint = resolvedEndpoint;
+        boundName = resolvedName;
         socketStore.bindTerminal(resolvedEndpoint, resolvedName, terminal);
     }
 }
@@ -138,12 +151,18 @@ function interactiveTerminalConfig() {
 
 $effect(() => {
     const mode_ = timestampMode; // track reactively
+    const ep_ = endpoint;
+    const name_ = name;
     if (!mounted) {
         return;
     }        // skip initial run — onMount handles setup
-    socketStore.setTerminalTransform(name, makeTimestampTransform(mode_));
-    clearTerminal();
-    bind();
+    socketStore.setTerminalTransform(name_, makeTimestampTransform(mode_));
+    if (name_ !== boundName || ep_ !== boundEndpoint) {
+        bind(ep_, name_);
+    } else {
+        clearTerminal();
+        bind(ep_, name_);
+    }
 });
 
 onMount(() => {
@@ -201,11 +220,11 @@ onDestroy(() => {
     // Pass this instance so other consumers of the same terminal name (e.g. an
     // inline log behind a closing modal) keep their stream; unbindTerminal only
     // leaves server-side and clears the transform when the last one detaches.
-    socketStore.unbindTerminal(endpoint, name, terminal);
+    socketStore.unbindTerminal(boundEndpoint || endpoint, boundName || name, terminal);
     terminal?.dispose();
 });
 
-export { clearTerminal, bind, rebind, updateTerminalSize };
+export { clearTerminal, resetTerminal, bind, rebind, updateTerminalSize };
 </script>
 
 <div class="terminal-wrap">

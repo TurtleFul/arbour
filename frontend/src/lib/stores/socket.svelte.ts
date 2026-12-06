@@ -17,6 +17,7 @@ let agentSocket: AgentSocket;
 // Several xterm instances can show the same terminal at once (e.g. the inline
 // stack log and its fullscreen modal), so each name holds a set of consumers.
 const terminalMap = new SvelteMap<string, Set<Terminal>>();
+const pendingTerminalMap = new SvelteMap<string, Set<{ terminal: Terminal; chunks: (string | Uint8Array)[] }>>();
 const terminalTransformMap = new SvelteMap<string, (data: string) => string>();
 const unboundTerminals = new WeakSet<Terminal>();
 let filterRebuildTimer: ReturnType<typeof setTimeout> | null = null;
@@ -200,7 +201,20 @@ class SocketStore {
 
     bindTerminal(endpoint: string, terminalName: string, terminal: Terminal) {
         unboundTerminals.delete(terminal);
+        const pendingEntry = { terminal,
+            chunks: [] as (string | Uint8Array)[] };
+        let pendingSet = pendingTerminalMap.get(terminalName);
+        if (!pendingSet) {
+            pendingSet = new SvelteSet();
+            pendingTerminalMap.set(terminalName, pendingSet);
+        }
+        pendingSet.add(pendingEntry);
+
         this.emitAgent(endpoint, "terminalJoin", terminalName, (res: SocketRes) => {
+            pendingSet.delete(pendingEntry);
+            if (pendingSet.size === 0) {
+                pendingTerminalMap.delete(terminalName);
+            }
             if (unboundTerminals.has(terminal)) {
                 // Terminal unmounted before terminalJoin resolved — leave if no live consumers remain
                 const existing = terminalMap.get(terminalName);
@@ -210,12 +224,22 @@ class SocketStore {
                 return;
             }
             if (res.ok) {
-                let buffer = res.buffer as string;
                 const transform = terminalTransformMap.get(terminalName);
-                if (transform && typeof buffer === "string") {
-                    buffer = transform(buffer);
+                let buffer = res.buffer as string;
+                if (buffer) {
+                    if (transform && typeof buffer === "string") {
+                        buffer = transform(buffer);
+                    }
+                    terminal.write(buffer);
+                } else if (pendingEntry.chunks.length > 0) {
+                    // Replay live chunks that arrived while terminalJoin was in flight
+                    for (let chunk of pendingEntry.chunks) {
+                        if (transform && typeof chunk === "string") {
+                            chunk = transform(chunk);
+                        }
+                        terminal.write(chunk);
+                    }
                 }
-                terminal.write(buffer);
                 let terminals = terminalMap.get(terminalName);
                 if (!terminals) {
                     terminals = new SvelteSet();
@@ -345,11 +369,18 @@ class SocketStore {
 
         agentSocket.on("terminalWrite", (...args) => {
             const terminalName = args[0] as string;
-            let data = args[1] as string | Uint8Array;
+            const rawData = args[1] as string | Uint8Array;
+            const pendingSet = pendingTerminalMap.get(terminalName);
+            if (pendingSet) {
+                for (const entry of pendingSet) {
+                    entry.chunks.push(rawData);
+                }
+            }
             const terminals = terminalMap.get(terminalName);
             if (!terminals || terminals.size === 0) {
                 return;
             }
+            let data = rawData;
             if (typeof data === "string") {
                 const transform = terminalTransformMap.get(terminalName);
                 if (transform) {

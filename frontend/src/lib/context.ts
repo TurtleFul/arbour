@@ -11,8 +11,8 @@ export interface ComposeContext {
     readonly processing: boolean;
     readonly editorFocus: boolean;
     readonly docVersion: number;
-    startComposeAction(): void;
-    stopComposeAction(): void;
+    startComposeAction(label?: string): void;
+    stopComposeAction(ok?: boolean): void;
     saveStack(): void;
     /** Serialize composeDocument into stack.composeYAML immediately (even outside edit mode). */
     syncYamlFromDoc(): void;
@@ -24,6 +24,6 @@ export interface ComposeContext {
 
 export interface AgentContext {
     readonly processing: boolean;
-    startAction(): void;
-    stopAction(): void;
+    startAction(label?: string): void;
+    stopAction(ok?: boolean): void;
 }

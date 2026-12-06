@@ -33,6 +33,7 @@ export class Terminal {
     protected _cols : number = TERMINAL_COLS;
 
     public enableKeepAlive : boolean = false;
+    public showExitStatus : boolean = false;
     protected keepAliveInterval? : NodeJS.Timeout;
     protected kickDisconnectedClientsInterval? : NodeJS.Timeout;
 
@@ -99,9 +100,11 @@ export class Terminal {
         }
 
         try {
+            const cmdLine = this.file + " " + this.args.join(" ") + "\r\n";
+            this.buffer.pushItem(cmdLine);
             for (const socketID in this.socketList) {
                 const socket = this.socketList[socketID];
-                socket.emitAgent("terminalWrite", this.name, this.file + " " + this.args.join(" ") + "\r\n");
+                socket.emitAgent("terminalWrite", this.name, cmdLine);
             }
 
             this._pty = ptySpawn(this.file, this.args, {
@@ -147,6 +150,13 @@ export class Terminal {
     }
 
     protected exit = (res : {exitCode: number, signal?: number | undefined}) => {
+        if (this.showExitStatus) {
+            const statusLine = res.exitCode === 0
+                ? "\r\n\x1b[32m✔ Done\x1b[0m\r\n"
+                : `\r\n\x1b[31m✖ Exited with code ${res.exitCode}\x1b[0m\r\n`;
+            this.onData(statusLine);
+        }
+
         for (const socketID in this.socketList) {
             const socket = this.socketList[socketID];
             socket.emitAgent("terminalExit", this.name, res.exitCode);
@@ -230,6 +240,7 @@ export class Terminal {
 
             let terminal = new Terminal(server, terminalName, file, args, cwd);
             terminal.rows = PROGRESS_TERMINAL_ROWS;
+            terminal.showExitStatus = true;
 
             if (socket) {
                 terminal.join(socket);

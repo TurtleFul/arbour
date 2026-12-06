@@ -48,7 +48,7 @@ const composeTemplate = `services:
 const envDefault = "# VARIABLE=value #comment";
 const LS_KEY = "logTimestampMode";
 
-interface ProgressTerminalInstance { show(): void; hideWithTimeout(): void; }
+interface ProgressTerminalInstance { show(label?: string): void; hideWithTimeout(ok?: boolean): void; }
 
 let stack = $state<StackData>({} as StackData);
 let composeDocument = $state(new ComposeDocument());
@@ -131,14 +131,14 @@ const stackUrl = $derived(
     stack.endpoint ? `/compose/${stack.name}/${stack.endpoint}` : `/compose/${stack.name}`
 );
 
-function startComposeAction() {
+function startComposeAction(label?: string) {
     processing = true;
-    progressTerminalRef?.show();
+    progressTerminalRef?.show(label);
 }
 
-function stopComposeAction() {
+function stopComposeAction(ok = true) {
     processing = false;
-    progressTerminalRef?.hideWithTimeout();
+    progressTerminalRef?.hideWithTimeout(ok);
 }
 
 setContext(COMPOSE_CONTEXT, {
@@ -290,9 +290,9 @@ function deployStack() {
         stack = { ...stack,
             name: svc.get("container_name", serviceNames[0]) };
     }
-    startComposeAction();
+    startComposeAction($t("deployStack"));
     socketStore.emitAgent(stack.endpoint, "deployStack", stack.name, stack.composeYAML, stack.composeENV, isAdd, (res: SocketRes) => {
-        stopComposeAction();
+        stopComposeAction(res.ok);
         socketStore.toastRes(res);
         if (res.ok) {
             isEditMode = false;
@@ -314,18 +314,18 @@ function saveStack() {
 }
 
 function startStack() {
-    startComposeAction();
+    startComposeAction($t("startStack"));
     socketStore.emitAgent(endpoint, "startStack", stack.name, (res: SocketRes) => {
-        stopComposeAction();
+        stopComposeAction(res.ok);
         socketStore.toastRes(res);
         updateStackData();
     });
 }
 
 function stopStack() {
-    startComposeAction();
+    startComposeAction($t("stopStack"));
     socketStore.emitAgent(endpoint, "stopStack", stack.name, (res: SocketRes) => {
-        stopComposeAction();
+        stopComposeAction(res.ok);
         socketStore.toastRes(res);
         updateStackData();
     });
@@ -333,18 +333,18 @@ function stopStack() {
 
 function downStack() {
     showMoreMenu = false;
-    startComposeAction();
+    startComposeAction($t("downStack"));
     socketStore.emitAgent(endpoint, "downStack", stack.name, (res: SocketRes) => {
-        stopComposeAction();
+        stopComposeAction(res.ok);
         socketStore.toastRes(res);
         updateStackData();
     });
 }
 
 function restartStack() {
-    startComposeAction();
+    startComposeAction($t("restartStack"));
     socketStore.emitAgent(endpoint, "restartStack", stack.name, (res: SocketRes) => {
-        stopComposeAction();
+        stopComposeAction(res.ok);
         socketStore.toastRes(res);
         updateStackData();
     });
@@ -356,9 +356,9 @@ function updateStack() {
     const pruneAll = prune && updateDialogData.pruneAllAfterUpdate;
     updateDialogData = { pruneAfterUpdate: false,
         pruneAllAfterUpdate: false };
-    startComposeAction();
+    startComposeAction($t("updateStack"));
     socketStore.emitAgent(endpoint, "updateStack", stack.name, prune, pruneAll, (res: SocketRes) => {
-        stopComposeAction();
+        stopComposeAction(res.ok);
         socketStore.toastRes(res);
     });
 }
@@ -581,10 +581,8 @@ onDestroy(() => {
     </div>
 {/if}
 
-<!-- Progress terminal -->
-<div class="mb-3">
-    <ProgressTerminal bind:this={progressTerminalRef} name={terminalName} {endpoint} />
-</div>
+<!-- Activity drawer (fixed bottom, hidden when idle) -->
+<ProgressTerminal bind:this={progressTerminalRef} name={terminalName} {endpoint} />
 
 {#if stack.isManagedByArbour}
     <div class="row mt-3">

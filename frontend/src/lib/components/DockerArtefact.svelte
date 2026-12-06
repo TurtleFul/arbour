@@ -115,9 +115,9 @@ function checkOpenPullDialog() {
 }
 
 function executeAction(action: DockerArtefactAction) {
-    ctx?.startAction();
+    ctx?.startAction(`${action} — ${artefact.name}`);
     socketStore.emitAgent(endpoint, "executeDockerArtefactAction", artefact.name, action, selectedItems.map(id => dataMap.get(id)?.actionIds[action] ?? id), (res: SocketRes) => {
-        ctx?.stopAction();
+        ctx?.stopAction(res.ok);
         socketStore.toastRes(res);
         loadData();
     });

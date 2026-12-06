@@ -1,7 +1,6 @@
 <script lang="ts">
 import { onDestroy } from "svelte";
 import { t } from "svelte-i18n";
-import { fly } from "svelte/transition";
 import Terminal from "./Terminal.svelte";
 import Icon from "./Icon.svelte";
 import { PROGRESS_TERMINAL_ROWS } from "../../../../common/util-common";
@@ -10,7 +9,7 @@ const {
     name,
     endpoint,
     rows = PROGRESS_TERMINAL_ROWS,
-    autoHideTimeout = 10000,
+    autoHideTimeout = 4000,
 } : {
     name: string;
     endpoint: string;
@@ -18,38 +17,79 @@ const {
     autoHideTimeout?: number;
 } = $props();
 
+type DrawerStatus = "running" | "success" | "error";
+
 interface TerminalInstance {
     clearTerminal: () => void;
+    resetTerminal: () => void;
     bind: (ep?: string, n?: string) => void;
     rebind: () => void;
     updateTerminalSize: () => void;
 }
 
-const easeInCustom = (t: number) => {
-    const cy = 0.78;
-    const cy2 = 0.97;
-    const u = 1 - t;
-    return 3 * u * u * t * cy + 3 * u * t * t * cy2 + t * t * t;
-};
-
-let showTerminal = $state(false);
+let visible = $state(false);
+let minimized = $state(false);
+let status = $state<DrawerStatus>("running");
+let actionLabel = $state("");
+let hovered = false;
 let terminalRef = $state<TerminalInstance | undefined>(undefined);
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
-export function show() {
-    terminalRef?.bind(endpoint, name);
-    terminalRef?.clearTerminal();
-    showTerminal = true;
+export function show(label?: string) {
+    clearTimeout(hideTimer);
+    actionLabel = label ?? "";
+    status = "running";
+    minimized = false;
+    terminalRef?.resetTerminal();
+    visible = true;
+    requestAnimationFrame(() => terminalRef?.updateTerminalSize());
+}
+
+export function hideWithTimeout(ok = true) {
+    clearTimeout(hideTimer);
+    status = ok ? "success" : "error";
+
+    if (!ok) {
+        // Never auto-dismiss on failure — pop open if minimized so the error is visible
+        minimized = false;
+        requestAnimationFrame(() => terminalRef?.updateTerminalSize());
+        return;
+    }
+
+    scheduleAutoHide();
+}
+
+function scheduleAutoHide() {
+    clearTimeout(hideTimer);
+    if (status === "success" && autoHideTimeout > 0 && !hovered) {
+        hideTimer = setTimeout(() => {
+            visible = false;
+            minimized = false;
+        }, autoHideTimeout);
+    }
+}
+
+function dismiss() {
+    clearTimeout(hideTimer);
+    visible = false;
+    minimized = false;
+}
+
+function toggleMinimize() {
+    minimized = !minimized;
+    if (!minimized) {
+        requestAnimationFrame(() => requestAnimationFrame(() => terminalRef?.updateTerminalSize()));
+    }
+}
+
+function onMouseEnter() {
+    hovered = true;
     clearTimeout(hideTimer);
 }
 
-export function hideWithTimeout() {
-    clearTimeout(hideTimer);
-    if (autoHideTimeout > 0) {
-        hideTimer = setTimeout(() => {
-            showTerminal = false;
-        }, autoHideTimeout);
-    }
+function onMouseLeave() {
+    hovered = false;
+    scheduleAutoHide();
 }
 
 onDestroy(() => {
@@ -57,70 +97,200 @@ onDestroy(() => {
 });
 </script>
 
-<div class="progress-terminal">
-    <button
-        type="button"
-        class={[ "terminal-header", { open: showTerminal }]}
-        onclick={() => (showTerminal = !showTerminal)}
-    >
-        <Icon name={showTerminal ? "chevron-down" : "chevron-right"} />
-        {$t("terminal")}
-    </button>
+<div
+    class={[
+        "activity-drawer",
+        {
+            "drawer-hidden": !visible,
+            minimized,
+            "status-running": status === "running",
+            "status-success": status === "success",
+            "status-error": status === "error",
+        },
+    ]}
+    role="region"
+    aria-label={actionLabel || $t("terminal")}
+    aria-hidden={!visible}
+    inert={!visible}
+    onmouseenter={onMouseEnter}
+    onmouseleave={onMouseLeave}
+>
+    <div class="drawer-header">
+        <button type="button" class="drawer-title-btn" onclick={toggleMinimize}>
+            <span class="status-icon">
+                {#if status === "running"}
+                    <Icon name="spinner" spin={true} />
+                {:else if status === "success"}
+                    <Icon name="check-circle" />
+                {:else}
+                    <Icon name="exclamation-circle" />
+                {/if}
+            </span>
+            <span class="drawer-title">{actionLabel || $t("terminal")}</span>
+        </button>
 
-    {#if showTerminal}
-        <div class="terminal-body" transition:fly={{ y: 50,
-            duration: 200,
-            easing: easeInCustom }}>
-            <Terminal
-                bind:this={terminalRef}
-                {name}
-                {endpoint}
-                {rows}
-                mode="displayOnly"
-            />
+        <div class="drawer-actions">
+            <button
+                type="button"
+                class="drawer-icon-btn"
+                title={minimized ? $t("expand") : $t("minimize")}
+                aria-label={minimized ? "Expand output" : "Minimize output"}
+                onclick={toggleMinimize}
+            >
+                <Icon name={minimized ? "chevron-up" : "chevron-down"} />
+            </button>
+            <button
+                type="button"
+                class="drawer-icon-btn"
+                title={$t("Close")}
+                aria-label="Close output"
+                onclick={dismiss}
+            >
+                <Icon name="times" />
+            </button>
         </div>
-    {/if}
+    </div>
+
+    <div class={[ "drawer-body", { hidden: minimized }]}>
+        <Terminal
+            bind:this={terminalRef}
+            {name}
+            {endpoint}
+            {rows}
+            mode="displayOnly"
+        />
+    </div>
 </div>
 
 <style>
-.progress-terminal {
+.activity-drawer {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%) translateY(0);
+    width: min(1100px, calc(100vw - 1.5rem));
+    z-index: 1040;
     background: var(--arbour-bg);
-    box-shadow: 0 15px 70px rgba(0, 0, 0, 0.1);
-    border-radius: var(--arbour-radius);
+    border: 1px solid var(--arbour-border);
+    border-bottom: none;
+    border-radius: var(--arbour-radius) var(--arbour-radius) 0 0;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35);
     overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    transition: transform 0.2s ease, opacity 0.2s ease, visibility 0.2s ease;
 }
 
-.terminal-header {
+.activity-drawer.drawer-hidden {
+    transform: translateX(-50%) translateY(100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.activity-drawer.minimized {
+    left: auto;
+    right: 1.5rem;
+    bottom: 1rem;
+    transform: translateY(0);
+    width: auto;
+    min-width: 220px;
+    max-width: 360px;
+    border-bottom: 1px solid var(--arbour-border);
+    border-radius: var(--arbour-radius-pill);
+}
+
+.activity-drawer.minimized.drawer-hidden {
+    transform: translateY(100%);
+}
+
+.drawer-header {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: space-between;
     gap: 0.5rem;
-    width: 100%;
-    padding: 0.75rem 1rem;
-    background: var(--arbour-bg-input-group);
-    border: 1px solid var(--arbour-border);
-    border-radius: var(--arbour-radius);
+    padding: 0.55rem 0.85rem;
+    background: var(--arbour-bg-header);
     color: var(--arbour-text-on-header);
+}
+
+.drawer-title-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
     cursor: pointer;
-    font-size: 1rem;
-    font-family: inherit;
     text-align: left;
-    transition: background 0.1s;
+}
+
+.drawer-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-/* When the terminal drops open directly beneath, square the bottom corners
-   so the header merges flush with the body. */
-.terminal-header.open {
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
+.status-running .status-icon { color: var(--arbour-primary); }
+.status-success .status-icon { color: var(--arbour-success); }
+.status-error   .status-icon { color: var(--arbour-danger); }
+
+.drawer-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
 }
 
-.terminal-header:hover {
+.drawer-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: var(--arbour-radius-sm);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.75;
+    transition: background 0.12s, opacity 0.12s;
+}
+
+.drawer-icon-btn:hover {
     background: var(--arbour-bg-header-active);
+    opacity: 1;
 }
 
-.terminal-body {
-    background: #000;
+.drawer-body {
+    background: var(--arbour-bg-deep);
+    height: 260px;
+}
+
+.drawer-body.hidden {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .activity-drawer {
+        width: 100vw;
+        border-left: none;
+        border-right: none;
+        border-radius: var(--arbour-radius) var(--arbour-radius) 0 0;
+    }
+
+    .activity-drawer.minimized {
+        width: auto;
+        right: 0.75rem;
+        bottom: 0.75rem;
+        border: 1px solid var(--arbour-border);
+        border-radius: var(--arbour-radius-pill);
+    }
 }
 </style>

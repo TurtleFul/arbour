@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — 2026-12-07
+
+### Changed
+- **Bottom Slide-Up Activity Drawer**: replaced the permanent inline `ProgressTerminal` accordion on stack and agent maintenance pages with a fixed bottom slide-up drawer that stays hidden when idle and slides up during operations (`Deploy`, `Start`, `Stop`, `Restart`, `Update`, `Down`, `Prune`, `Delete`, etc.).
+  - Displays a live status icon (spinner while running, checkmark on success, alert on error) and the active action label.
+  - Supports minimizing to a floating corner pill, dismissing via `×`, pausing auto-hide on hover, and staying open (auto-expanding if minimized) when an operation fails so error output is never missed.
+
+### Fixed
+- **Progress terminal output reliability:**
+  - Kept the activity drawer's `Terminal` mounted and bound across runs (resetting xterm cleanly between actions) and buffered live `terminalWrite` chunks while `terminalJoin` is in flight so fast commands never lose initial or final output.
+  - Rebound `Terminal` cleanly when `name` or `endpoint` props change (e.g. when deploying a newly named stack) and persisted the executed command line in the backend terminal buffer for late joiners.
+  - Added an explicit completion/failure status line (`✔ Done` / `✖ Exited with code N`) on one-shot `Terminal.exec` commands while keeping full colored TTY progress output.
+
 ## [0.6.0] — 2026-12-06
 
 ### Security

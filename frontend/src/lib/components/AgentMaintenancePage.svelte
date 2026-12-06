@@ -15,8 +15,8 @@ import Icon from "./Icon.svelte";
 const { endpoint = "" } : { endpoint?: string } = $props();
 
 interface ProgressTerminalInstance {
-    show(): void;
-    hideWithTimeout(): void;
+    show(label?: string): void;
+    hideWithTimeout(ok?: boolean): void;
 }
 
 let processing = $state(false);
@@ -31,14 +31,14 @@ let artefactRefs = $state<Record<string, { loadData(): void } | undefined>>({});
 const name = $derived(socketStore.getAgentName(endpoint));
 const terminalName = $derived(getAgentMaintenanceTerminalName(endpoint));
 
-function startAction() {
+function startAction(label?: string) {
     processing = true;
-    progressTerminalRef?.show();
+    progressTerminalRef?.show(label);
 }
 
-function stopAction() {
+function stopAction(ok = true) {
     processing = false;
-    progressTerminalRef?.hideWithTimeout();
+    progressTerminalRef?.hideWithTimeout(ok);
 }
 
 function resetSystemPrune() {
@@ -47,9 +47,9 @@ function resetSystemPrune() {
 }
 
 function systemPrune() {
-    startAction();
+    startAction($t("systemPrune"));
     socketStore.emitAgent(endpoint, "dockerSystemPrune", systemPruneData.all, systemPruneData.volumes, (res: SocketRes) => {
-        stopAction();
+        stopAction(res.ok);
         socketStore.toastRes(res);
         reloadArtefacts();
     });
