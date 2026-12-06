@@ -10,7 +10,7 @@ import { tags } from "@lezer/highlight";
 import { yaml } from "@codemirror/lang-yaml";
 import { json } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { themeStore } from "$lib/stores/theme.svelte";
+import { themeStore } from "#lib/stores/theme.svelte";
 
 let {
     value = $bindable(""),

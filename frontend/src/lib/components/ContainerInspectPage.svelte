@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
 import CodeEditor from "./CodeEditor.svelte";
 
 const { containerName, endpoint = "" } : {

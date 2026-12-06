@@ -1,7 +1,7 @@
 ############################################
 # System base: Bun + Docker CLI + skopeo + dumb-init
 ############################################
-FROM oven/bun:1.4.0-debian AS system-base
+FROM oven/bun:1.4.4-debian AS system-base
 RUN apt-get update && apt-get install --yes --no-install-recommends \
         ca-certificates \
         curl \
@@ -21,19 +21,11 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ############################################
-# Build base: install dependencies
-############################################
-FROM system-base AS build-base
-RUN apt-get update && apt-get install --yes --no-install-recommends \
-        python3 build-essential pkg-config \
-    && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-COPY package.json bun.lock ./
-
-############################################
 # Production-only deps
 ############################################
-FROM build-base AS deps-prod
+FROM system-base AS deps-prod
+WORKDIR /app
+COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 
 ############################################

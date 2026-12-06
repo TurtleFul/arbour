@@ -1,10 +1,10 @@
 <script lang="ts">
 import { setContext } from "svelte";
 import { t } from "svelte-i18n";
-import { tn } from "$lib/stores/lang.svelte";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
-import { AGENT_CONTEXT } from "$lib/context";
+import { tn } from "#lib/stores/lang.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
+import { AGENT_CONTEXT } from "#lib/context";
 import { getAgentMaintenanceTerminalName } from "../../../../common/util-common";
 import { DockerArtefactInfos } from "../../../../common/types";
 import DockerArtefact from "./DockerArtefact.svelte";

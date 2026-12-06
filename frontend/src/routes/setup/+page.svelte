@@ -2,9 +2,9 @@
 import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
-import { langStore, languageList } from "$lib/stores/lang.svelte";
-import type { SocketRes } from "$lib/types";
+import { socketStore } from "#lib/stores/socket.svelte";
+import { langStore, languageList } from "#lib/stores/lang.svelte";
+import type { SocketRes } from "#lib/types";
 
 let username = $state("");
 let password = $state("");

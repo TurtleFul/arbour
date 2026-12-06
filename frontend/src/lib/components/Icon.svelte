@@ -1,5 +1,5 @@
 <script lang="ts">
-import { getIconHtml } from "$lib/icon";
+import { getIconHtml } from "#lib/icon";
 
 const { name, spin = false, class: extraClass = "" } : {
     name: string;

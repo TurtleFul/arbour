@@ -1,10 +1,10 @@
 <script lang="ts">
-import { page } from "$app/stores";
+import { page } from "$app/state";
 import { t } from "svelte-i18n";
 import { onMount } from "svelte";
 import type { Snippet } from "svelte";
 import { goto } from "$app/navigation";
-import { settingsStore } from "$lib/stores/settings.svelte";
+import { settingsStore } from "#lib/stores/settings.svelte";
 
 const { children } : { children: Snippet } = $props();
 
@@ -17,7 +17,7 @@ const subMenus = $derived({
 });
 
 const currentPage = $derived(() => {
-    const parts = $page.url.pathname.split("/");
+    const parts = page.url.pathname.split("/");
     const last = parts[parts.length - 1];
     return last && last !== "settings" ? last : null;
 });
@@ -38,10 +38,10 @@ onMount(() => {
             <div class="settings-menu col-lg-4 col-sm-12">
                 <div class="d-flex flex-row flex-wrap flex-lg-column align-items-start">
                     {#each Object.entries(subMenus) as [ key, label ] (key)}
-                        <a href="/settings/{key}" class="d-none d-lg-block w-100" class:active={$page.url.pathname === `/settings/${key}`}>
+                        <a href="/settings/{key}" class="d-none d-lg-block w-100" class:active={page.url.pathname === `/settings/${key}`}>
                             <div class="menu-item menu-item-v">{label}</div>
                         </a>
-                        <a href="/settings/{key}" class="d-inline d-lg-none mb-3 me-2" class:active={$page.url.pathname === `/settings/${key}`}>
+                        <a href="/settings/{key}" class="d-inline d-lg-none mb-3 me-2" class:active={page.url.pathname === `/settings/${key}`}>
                             <div class="menu-item menu-item-h">{label}</div>
                         </a>
                     {/each}

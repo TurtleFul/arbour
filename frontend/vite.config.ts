@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
+import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import viteCompression from "vite-plugin-compression";
 
 const viteCompressionFilter = /\.(js|mjs|json|css|html|svg)$/i;
@@ -18,7 +20,27 @@ export default defineConfig({
         FRONTEND_VERSION: JSON.stringify(process.env.npm_package_version),
     },
     plugins: [
-        sveltekit(),
+        sveltekit({
+            preprocess: vitePreprocess({
+                scss: {
+                    silenceDeprecations: [
+                        "import",
+                        "global-builtin",
+                        "color-functions",
+                        "if-function",
+                    ],
+                },
+            }),
+            adapter: adapter({
+                pages: "frontend-dist",
+                assets: "frontend-dist",
+                fallback: "index.html",
+            }),
+            files: {
+                src: "frontend/src",
+                assets: "frontend/public",
+            },
+        }),
         {
             name: "watch-external-files",
             configureServer(server) {

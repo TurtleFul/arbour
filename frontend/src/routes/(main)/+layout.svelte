@@ -1,9 +1,9 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
-import StackList from "$lib/components/StackList.svelte";
-import Icon from "$lib/components/Icon.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import StackList from "#lib/components/StackList.svelte";
+import Icon from "#lib/components/Icon.svelte";
 
 const { children } : { children: Snippet } = $props();
 </script>

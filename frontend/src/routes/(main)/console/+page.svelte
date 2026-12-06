@@ -1,8 +1,8 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
-import Terminal from "$lib/components/Terminal.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import Terminal from "#lib/components/Terminal.svelte";
 
 let enableConsole = $state(false);
 let loading = $state(true);

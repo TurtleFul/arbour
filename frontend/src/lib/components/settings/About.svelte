@@ -1,8 +1,8 @@
 <script lang="ts">
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
-import { settingsStore } from "$lib/stores/settings.svelte";
-import AppLogo from "$lib/components/AppLogo.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import { settingsStore } from "#lib/stores/settings.svelte";
+import AppLogo from "#lib/components/AppLogo.svelte";
 </script>
 
 <div class="text-center my-4">

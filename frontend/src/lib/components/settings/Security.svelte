@@ -1,10 +1,10 @@
 <script lang="ts">
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
-import { settingsStore } from "$lib/stores/settings.svelte";
-import Confirm from "$lib/components/Confirm.svelte";
-import TwoFADialog from "$lib/components/TwoFADialog.svelte";
-import type { SocketRes } from "$lib/types";
+import { socketStore } from "#lib/stores/socket.svelte";
+import { settingsStore } from "#lib/stores/settings.svelte";
+import Confirm from "#lib/components/Confirm.svelte";
+import TwoFADialog from "#lib/components/TwoFADialog.svelte";
+import type { SocketRes } from "#lib/types";
 
 let password = $state({
     currentPassword: "",

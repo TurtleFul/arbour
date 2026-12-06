@@ -2,12 +2,12 @@
 import { setContext, onMount, onDestroy } from "svelte";
 import { goto } from "$app/navigation";
 import { t } from "svelte-i18n";
-import { tn } from "$lib/stores/lang.svelte";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
-import { COMPOSE_CONTEXT } from "$lib/context";
-import { clickOutside } from "$lib/actions/clickOutside";
-import { normalizeCron } from "$lib/cron";
+import { tn } from "#lib/stores/lang.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
+import { COMPOSE_CONTEXT } from "#lib/context";
+import { clickOutside } from "#lib/actions/clickOutside";
+import { normalizeCron } from "#lib/cron";
 import {
     COMBINED_TERMINAL_COLS,
     COMBINED_TERMINAL_ROWS,

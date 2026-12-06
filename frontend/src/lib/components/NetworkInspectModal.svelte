@@ -1,6 +1,6 @@
 <script lang="ts">
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
 import Icon from "./Icon.svelte";
 import type { NetworkInspectData } from "../../../../common/types";
 

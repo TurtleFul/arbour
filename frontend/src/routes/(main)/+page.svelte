@@ -2,13 +2,13 @@
 import { goto } from "$app/navigation";
 import { SvelteMap } from "svelte/reactivity";
 import { t } from "svelte-i18n";
-import { tn } from "$lib/stores/lang.svelte";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
+import { tn } from "#lib/stores/lang.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
 import { StackStatusInfo } from "../../../../common/util-common";
 import type { AgentData, SimpleStackData } from "../../../../common/types";
-import Icon from "$lib/components/Icon.svelte";
-import Confirm from "$lib/components/Confirm.svelte";
+import Icon from "#lib/components/Icon.svelte";
+import Confirm from "#lib/components/Confirm.svelte";
 
 let showAgentForm = $state(false);
 let connectingAgent = $state(false);

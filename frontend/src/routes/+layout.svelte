@@ -1,25 +1,25 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import { onMount } from "svelte";
-import { page } from "$app/stores";
+import { page } from "$app/state";
 import { t } from "svelte-i18n";
-import { tn } from "$lib/stores/lang.svelte";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
-import { themeStore } from "$lib/stores/theme.svelte";
-import { langStore } from "$lib/stores/lang.svelte";
-import AppLogo from "$lib/components/AppLogo.svelte";
-import Icon from "$lib/components/Icon.svelte";
-import ToastContainer from "$lib/components/ToastContainer.svelte";
-import Login from "$lib/components/Login.svelte";
+import { tn } from "#lib/stores/lang.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
+import { themeStore } from "#lib/stores/theme.svelte";
+import { langStore } from "#lib/stores/lang.svelte";
+import AppLogo from "#lib/components/AppLogo.svelte";
+import Icon from "#lib/components/Icon.svelte";
+import ToastContainer from "#lib/components/ToastContainer.svelte";
+import Login from "#lib/components/Login.svelte";
 import { compareVersions, ALL_ENDPOINTS } from "../../../common/util-common";
-import { clickOutside } from "$lib/actions/clickOutside";
-import "$lib/../styles/global.scss";
-import "$lib/../styles/localization.scss";
+import { clickOutside } from "#lib/actions/clickOutside";
+import "#lib/../styles/global.scss";
+import "#lib/../styles/localization.scss";
 
 const { children } : { children: Snippet } = $props();
 
-const isSetup = $derived($page.url.pathname === "/setup");
+const isSetup = $derived(page.url.pathname === "/setup");
 
 const hasNewVersion = $derived.by(() => {
     const info = socketStore.info;
@@ -81,7 +81,7 @@ onMount(() => {
             <ul class="nav nav-pills d-flex flex-nowrap ms-auto">
                 {#if socketStore.loggedIn}
                     <li class="nav-item me-2">
-                        <a href="/" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={$page.url.pathname === "/"} title={$t("home")}>
+                        <a href="/" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={page.url.pathname === "/"} title={$t("home")}>
                             <Icon name="home" />
                             <div class="mt-2 mt-sm-0 ms-sm-2">{$t("home")}</div>
                         </a>
@@ -89,7 +89,7 @@ onMount(() => {
 
                     {#if socketStore.isMobile}
                         <li class="nav-item me-2">
-                            <a href="/stacks" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={($page.url.pathname as string) === "/stacks"} title={$tn("stack", 2)}>
+                            <a href="/stacks" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={(page.url.pathname as string) === "/stacks"} title={$tn("stack", 2)}>
                                 <Icon name="list" />
                                 <div class="mt-2 mt-sm-0 ms-sm-2">{$tn("stack", 2)}</div>
                             </a>
@@ -97,7 +97,7 @@ onMount(() => {
                     {/if}
 
                     <li class="nav-item me-2">
-                        <a href="/console" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={$page.url.pathname.startsWith("/console")} title={$t("console")}>
+                        <a href="/console" class="nav-link d-flex flex-column flex-sm-row align-items-center" class:active={page.url.pathname.startsWith("/console")} title={$t("console")}>
                             <Icon name="terminal" />
                             <div class="mt-2 mt-sm-0 ms-sm-2">{$t("console")}</div>
                         </a>
@@ -130,7 +130,7 @@ onMount(() => {
                                     </button>
                                 </li>
                                 <li>
-                                    <a href="/settings" class="dropdown-item" class:active={$page.url.pathname.startsWith("/settings")} onclick={() => (dropdownOpen = false)}>
+                                    <a href="/settings" class="dropdown-item" class:active={page.url.pathname.startsWith("/settings")} onclick={() => (dropdownOpen = false)}>
                                         <Icon name="cog" /> {$t("Settings")}
                                     </a>
                                 </li>

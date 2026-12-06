@@ -1,9 +1,9 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
 import Confirm from "./Confirm.svelte";
-import type { SocketRes } from "$lib/types";
+import type { SocketRes } from "#lib/types";
 import QRCode from "qrcode";
 
 let { open = $bindable(false) } : { open?: boolean } = $props();

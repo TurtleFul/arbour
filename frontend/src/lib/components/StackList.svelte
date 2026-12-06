@@ -2,9 +2,9 @@
 import { onMount, onDestroy } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { t } from "svelte-i18n";
-import { tn } from "$lib/stores/lang.svelte";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
+import { tn } from "#lib/stores/lang.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
 import { CREATED_FILE, CREATED_STACK, EXITED, RUNNING, RUNNING_AND_EXITED, StackStatusInfo, UNHEALTHY, UNKNOWN } from "../../../../common/util-common";
 import type { SimpleStackData } from "../../../../common/types";
 import Icon from "./Icon.svelte";

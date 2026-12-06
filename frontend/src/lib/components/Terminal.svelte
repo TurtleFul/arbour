@@ -2,8 +2,8 @@
 import { onMount, onDestroy } from "svelte";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
 import { TERMINAL_COLS, TERMINAL_ROWS } from "../../../../common/util-common";
 
 const {

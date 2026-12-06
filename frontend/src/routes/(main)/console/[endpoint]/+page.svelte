@@ -1,10 +1,10 @@
 <script lang="ts">
 import { t } from "svelte-i18n";
-import { page } from "$app/stores";
-import { socketStore } from "$lib/stores/socket.svelte";
-import Terminal from "$lib/components/Terminal.svelte";
+import { page } from "$app/state";
+import { socketStore } from "#lib/stores/socket.svelte";
+import Terminal from "#lib/components/Terminal.svelte";
 
-const endpoint = $derived($page.params.endpoint ?? "");
+const endpoint = $derived(page.params.endpoint ?? "");
 
 let enableConsole = $state(false);
 let loading = $state(true);

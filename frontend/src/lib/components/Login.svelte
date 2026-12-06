@@ -1,8 +1,8 @@
 <script lang="ts">
 import { onMount, onDestroy } from "svelte";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
-import type { SocketRes } from "$lib/types";
+import { socketStore } from "#lib/stores/socket.svelte";
+import type { SocketRes } from "#lib/types";
 
 let username = $state("");
 let password = $state("");

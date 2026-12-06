@@ -10,11 +10,6 @@ import type { BaseRes } from "../common/util-common";
 
 console.log("== Arbour Reset Password Tool ==");
 
-const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
-});
-
 const server = new ArbourServer();
 
 export const main = async () => {
@@ -68,21 +63,81 @@ export const main = async () => {
     }
 
     await Database.close();
-    rl.close();
 
     console.log("Finished.");
 };
 
 /**
- * Ask question of user
- * @param question Question to ask
- * @returns Users response
+ * Prompt for a password without echoing clear text to the terminal.
+ * Masks characters with `*` in TTY mode and handles backspace / Ctrl+C.
+ * @param prompt Prompt text to display
+ * @returns User's entered password
  */
-function question(question : string) : Promise<string> {
-    return new Promise((resolve) => {
-        rl.question(question, (answer) => {
-            resolve(answer);
+function question(prompt : string) : Promise<string> {
+    if (!process.stdin.isTTY) {
+        return new Promise((resolve) => {
+            const rl = readline.createInterface({
+                input: process.stdin,
+            });
+            process.stdout.write(prompt);
+            rl.once("line", (answer) => {
+                rl.close();
+                process.stdout.write("\n");
+                resolve(answer);
+            });
         });
+    }
+
+    return new Promise((resolve) => {
+        process.stdout.write(prompt);
+        process.stdin.setRawMode(true);
+        process.stdin.resume();
+        process.stdin.setEncoding("utf8");
+
+        let password = "";
+
+        const cleanup = () => {
+            process.stdin.off("data", onData);
+            process.stdin.setRawMode(false);
+            process.stdin.pause();
+        };
+
+        const onData = (chunk : string) => {
+            // Ignore ANSI escape sequences (e.g. arrow keys)
+            if (chunk.startsWith("\u001b")) {
+                return;
+            }
+
+            for (const ch of chunk) {
+                if (ch === "\r" || ch === "\n") {
+                    cleanup();
+                    process.stdout.write("\n");
+                    resolve(password);
+                    return;
+                }
+
+                if (ch === "\u0003") {
+                    cleanup();
+                    process.stdout.write("\n");
+                    process.exit(130);
+                }
+
+                if (ch === "\u007f" || ch === "\b") {
+                    if (password.length > 0) {
+                        password = password.slice(0, -1);
+                        process.stdout.write("\b \b");
+                    }
+                    continue;
+                }
+
+                if (ch >= " ") {
+                    password += ch;
+                    process.stdout.write("*");
+                }
+            }
+        };
+
+        process.stdin.on("data", onData);
     });
 }
 

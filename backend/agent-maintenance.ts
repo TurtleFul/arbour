@@ -248,10 +248,10 @@ export class AgentMaintenance {
         }));
 
         return {
-            id: raw.Id,
-            name: raw.Name,
-            driver: raw.Driver,
-            scope: raw.Scope,
+            id: raw.Id ?? "",
+            name: raw.Name ?? "",
+            driver: raw.Driver ?? "",
+            scope: raw.Scope ?? "",
             internal: raw.Internal ?? false,
             ipv6: raw.EnableIPv6 ?? false,
             subnets,

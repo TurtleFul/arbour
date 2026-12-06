@@ -1,6 +1,6 @@
 <script lang="ts">
 import { t } from "svelte-i18n";
-import { settingsStore } from "$lib/stores/settings.svelte";
+import { settingsStore } from "#lib/stores/settings.svelte";
 
 function saveGeneral() {
     settingsStore.save();

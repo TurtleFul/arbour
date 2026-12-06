@@ -1,13 +1,12 @@
 {
-    "extends": "../.svelte-kit/tsconfig.json",
+    "extends": "$app/tsconfig",
     "compilerOptions": {
         "strict": true,
-        "resolveJsonModule": true,
-        "allowImportingTsExtensions": true,
-        "skipLibCheck": true,
-        "noEmit": true
+        "paths": {
+            "#lib/*": ["./src/lib/*"]
+        }
     },
-    "include": ["src/**/*", "../common/**/*", "../.svelte-kit/ambient.d.ts", "../.svelte-kit/non-ambient.d.ts"],
+    "include": ["src/**/*", "../common/**/*"],
     "exclude": [
         "../node_modules",
         "../common/__tests__/**/*",

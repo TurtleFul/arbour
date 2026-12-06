@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import { t } from "svelte-i18n";
-import { socketStore } from "$lib/stores/socket.svelte";
+import { socketStore } from "#lib/stores/socket.svelte";
 import { getContainerLogName } from "../../../../common/util-common";
 import Terminal from "./Terminal.svelte";
 import Icon from "./Icon.svelte";

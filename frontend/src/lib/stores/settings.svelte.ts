@@ -1,5 +1,5 @@
 import { socketStore } from "./socket.svelte";
-import type { SocketRes } from "$lib/types";
+import type { SocketRes } from "#lib/types";
 
 type Settings = {
     disableAuth?: boolean;

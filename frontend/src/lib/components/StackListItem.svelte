@@ -1,5 +1,5 @@
 <script lang="ts">
-import { page } from "$app/stores";
+import { page } from "$app/state";
 import Uptime from "./Uptime.svelte";
 import Icon from "./Icon.svelte";
 import type { SimpleStackData } from "../../../../common/types";
@@ -12,7 +12,7 @@ const url = $derived(
         : `/compose/${stack.name}`
 );
 
-const isActive = $derived($page.url.pathname === url);
+const isActive = $derived(page.url.pathname === url);
 </script>
 
 <a href={url} class="item" class:active={isActive} class:disabled={!stack.isManagedByArbour}>

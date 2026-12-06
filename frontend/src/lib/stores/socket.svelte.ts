@@ -6,7 +6,7 @@ import type { Terminal } from "@xterm/xterm";
 import { AgentSocket } from "../../../../common/agent-socket";
 import type { AgentData, SimpleStackData } from "../../../../common/types";
 import { StackFilter, StackStatusInfo, ALL_ENDPOINTS } from "../../../../common/util-common";
-import type { SocketRes } from "$lib/types";
+import type { SocketRes } from "#lib/types";
 import { goto } from "$app/navigation";
 import { get } from "svelte/store";
 import { t } from "svelte-i18n";

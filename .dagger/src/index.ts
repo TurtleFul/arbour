@@ -28,20 +28,13 @@ const SOURCE_EXCLUDES = [
 @object()
 export class Arbour {
     /**
-     * Base container: Bun + native toolchain + installed deps.
+     * Base container: Bun + installed deps.
      */
     @func()
     base(@argument({ defaultPath: "." }) source: Directory): Container {
         return dag
             .container()
-            .from("oven/bun:1.3.14-debian")
-            .withExec(["apt-get", "update"])
-            .withExec([
-                "apt-get", "install", "-y", "--no-install-recommends",
-                "python3", "make", "g++", "ca-certificates",
-                "nodejs", "npm",
-            ])
-            .withExec(["npm", "install", "-g", "node-gyp"])
+            .from("oven/bun:1.4.4-debian")
             .withDirectory("/app", source, { exclude: SOURCE_EXCLUDES })
             .withWorkdir("/app")
             .withExec(["bun", "install", "--frozen-lockfile"]);
@@ -90,10 +83,12 @@ export class Arbour {
         });
     }
 
-    /** Run verify (fmt + typecheck + test). */
+    /** Run read-only CI checks (lint, typecheck, test, frontend build). */
     @func()
     async ci(@argument({ defaultPath: "." }) source: Directory): Promise<string> {
-        return this.verify(source);
+        return this.base(source)
+            .withExec(["sh", "-c", "bun run lint && bun run typecheck && bun run test && bun run build:frontend 2>&1"])
+            .stdout();
     }
 
     /** Full CI pipeline for GitHub Actions: verify, then build image. */
