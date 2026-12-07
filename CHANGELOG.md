@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.1] — 2026-12-07
+
+### Changed
+- Updated Docker base image to `oven/bun:1.4.5-debian` (#26).
+- Updated GitHub Actions in CI workflow (`actions/cache` v6, `actions/upload-artifact` v7, `actions/download-artifact` v8) (#27).
+
 ## [0.8.0] — 2026-12-07
 
 ### Added
