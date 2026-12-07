@@ -12,6 +12,7 @@ const subMenus = $derived({
     general: $t("general"),
     appearance: $t("Appearance"),
     security: $t("Security"),
+    api: $t("apiMcp"),
     "release-notes": $t("Release Notes"),
     about: $t("About"),
 });

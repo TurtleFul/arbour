@@ -849,44 +849,37 @@ dialog::backdrop {
 
 .dropdown-menu {
     position: absolute;
+    top: 100%;
     z-index: 1000;
     display: none;
     min-width: 12rem;
-    padding: 0.5rem 0;
-    margin: 10px 0 0;
+    padding: 0.35rem;
+    margin: 6px 0 0;
     list-style: none;
     background-color: var(--arbour-bg);
     color: var(--arbour-text);
     border: 1px solid var(--arbour-border);
     border-radius: var(--arbour-radius);
-    overflow: visible;
-    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.4), 0 5px 15px rgba(0, 0, 0, 0.2);
-    transition: all 0.2s;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.16);
+    animation: dropdown-enter 0.12s ease-out;
 
     &.show, &[data-show="true"] { display: block; }
-
-    &::before {
-        content: "";
-        position: absolute;
-        top: -7px;
-        left: 0.8rem;
-        width: 12px;
-        height: 12px;
-        background-color: var(--arbour-bg);
-        border-left: 1px solid var(--arbour-border);
-        border-top: 1px solid var(--arbour-border);
-        transform: rotate(45deg);
-        z-index: 0;
-    }
 
     &.dropdown-menu-end {
         right: 0;
         left: auto;
+    }
+}
 
-        &::before {
-            left: auto;
-            right: 0.8rem;
-        }
+@keyframes dropdown-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
     }
 }
 
@@ -898,14 +891,14 @@ dialog::backdrop {
 
 .dropdown-divider {
     height: 0;
-    margin: 0.5rem 0;
+    margin: 0.35rem 0;
     border-top: 1px solid var(--arbour-border);
     background-color: transparent;
 }
 
 .dropdown-item-text {
     display: block;
-    padding: 0.5rem 1rem;
+    padding: 0.45rem 0.75rem;
     color: var(--arbour-text-muted);
     font-size: 0.85rem;
 }
@@ -913,24 +906,36 @@ dialog::backdrop {
 .dropdown-item {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    justify-content: flex-start;
+    gap: 0.65rem;
     width: 100%;
-    padding: 0.6rem 1rem;
+    padding: 0.5rem 0.75rem;
     color: var(--arbour-text);
     background: none;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--arbour-radius-sm);
     text-align: left;
     text-decoration: none;
     font-family: inherit;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 0.12s ease, color 0.12s ease;
     position: relative;
     z-index: 1;
 
-    &:hover:not(.active) { background-color: var(--arbour-bg-header-active); color: var(--arbour-text-on-header); text-decoration: none; }
-    &.active { background-color: var(--arbour-dropdown-selected); color: var(--arbour-text-on-header); }
+    &:hover:not(.active) {
+        background-color: var(--arbour-bg-header-active);
+        color: var(--arbour-text-on-header);
+        text-decoration: none;
+    }
+    &.active {
+        background-color: var(--arbour-dropdown-selected);
+        color: var(--arbour-text-on-header);
+    }
+    &.text-danger:hover {
+        background-color: var(--arbour-danger);
+        color: var(--arbour-text-on-danger);
+    }
 }
 
 /* The profile dropdown lives inside <header>, so `header span` would otherwise
@@ -961,11 +966,12 @@ dialog::backdrop {
     background: var(--arbour-gradient);
 }
 .bg-secondary { background-color: var(--arbour-secondary); color: var(--arbour-text-on-primary); }
-.bg-info { color: var(--arbour-text-on-primary); background-color: var(--arbour-info); }
+.bg-success { color: var(--arbour-text-on-success); background-color: var(--arbour-success); }
+.bg-info { color: var(--arbour-text-on-info); background-color: var(--arbour-info); }
 .bg-warning { color: var(--arbour-text-on-warning); background-color: var(--arbour-warning); }
 .bg-danger { color: var(--arbour-text-on-danger); background-color: var(--arbour-danger); }
 .bg-maintenance { color: var(--arbour-text-on-maintenance); background-color: var(--arbour-maintenance); }
-.bg-dark { color: white; background-color: var(--arbour-bg-header); }
+.bg-dark { color: var(--arbour-text-on-header); background-color: var(--arbour-bg-header); }
 .bg-light { color: var(--arbour-text); background-color: var(--arbour-bg); }
 
 /* ─── Text utilities ──────────────────────────────────────────────────────── */

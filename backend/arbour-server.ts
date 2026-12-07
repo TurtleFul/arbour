@@ -1,4 +1,9 @@
 import { MainRouter } from "./routers/main-router";
+import { OAuthRouter } from "./routers/oauth-router";
+import { ApiRouter } from "./routers/api-router";
+import { McpRouter } from "./routers/mcp-router";
+import { HostConnectionPool } from "./host-connection-pool";
+import { StackService } from "./services/stack-service";
 import * as fs from "node:fs";
 import type { PackageJson } from "type-fest";
 import { Database } from "./database";
@@ -58,6 +63,9 @@ export class ArbourServer {
      */
     routerList : Router[] = [
         new MainRouter(),
+        new OAuthRouter(),
+        new ApiRouter(),
+        new McpRouter(),
     ];
 
     /**
@@ -81,6 +89,9 @@ export class ArbourServer {
     ];
 
     autoUpdateManager: StackAutoUpdateManager = new StackAutoUpdateManager(this);
+
+    hostPool: HostConnectionPool = new HostConnectionPool();
+    stackService: StackService = new StackService(this);
 
     /**
      * Show Setup Page
@@ -824,6 +835,7 @@ export class ArbourServer {
         }
         checkVersion.stopInterval();
         this.autoUpdateManager.stopAll();
+        this.hostPool.disconnectAll();
         Terminal.closeAll();
 
         await Database.close();

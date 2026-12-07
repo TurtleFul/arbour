@@ -23,6 +23,13 @@ import { verifyTotp } from "../utils/totp";
 import { passwordStrength } from "check-password-strength";
 import jwt from "jsonwebtoken";
 import { Settings } from "../settings";
+import {
+    getApiMcpSettings,
+    listActiveGrants,
+    revokeGrant,
+    setApiMcpSettings,
+} from "../services/oauth-service";
+import type { ApiMcpSettings } from "../../common/api-scopes";
 
 export class MainSocketHandler extends SocketHandler {
     create(socket : ArbourSocket, server : ArbourServer) {
@@ -327,6 +334,57 @@ export class MainSocketHandler extends SocketHandler {
                     ok: true,
                     composeTemplate,
                 });
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // API & MCP Settings
+        socket.on("getApiMcpSettings", async (callback) => {
+            try {
+                checkLogin(socket);
+                const settings = await getApiMcpSettings();
+                const grants = listActiveGrants();
+                callbackResult({
+                    ok: true,
+                    settings,
+                    grants,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        socket.on("setApiMcpSettings", async (data: unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (!data || typeof data !== "object") {
+                    throw new ValidationError("Settings payload must be an object");
+                }
+                const updated = await setApiMcpSettings(data as Partial<ApiMcpSettings>);
+                callbackResult({
+                    ok: true,
+                    msg: "Saved",
+                    msgi18n: true,
+                    settings: updated,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        socket.on("revokeOAuthGrant", async (grantId: unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof grantId !== "number" || !Number.isInteger(grantId)) {
+                    throw new ValidationError("grantId must be an integer");
+                }
+                revokeGrant(grantId);
+                callbackResult({
+                    ok: true,
+                    msg: "Grant revoked",
+                    grants: listActiveGrants(),
+                }, callback);
             } catch (e) {
                 callbackError(e, callback);
             }
