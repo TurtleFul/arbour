@@ -33,6 +33,7 @@
     "dependencies": {
         "@codemirror/theme-one-dark": "^6.1.3",
         "@inventage/envsubst": "^0.17.0",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "bcryptjs": "^3.0.3",
         "bun-pty": "^0.6.2",
         "check-password-strength": "^3.0.0",
@@ -55,7 +56,8 @@
         "timezones-list": "^3.1.0",
         "ts-command-line-args": "~2.5.1",
         "type-fest": "^6.0.3",
-        "yaml": "^2.9.1"
+        "yaml": "^2.9.1",
+        "zod": "^4.6.7"
     },
     "devDependencies": {
         "@codemirror/lang-json": "^6.0.2",

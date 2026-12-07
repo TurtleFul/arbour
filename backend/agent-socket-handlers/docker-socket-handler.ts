@@ -129,6 +129,47 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // getStackList (request/response variant for API/MCP host routing)
+        agentSocket.on("getStackList", async (callback) => {
+            try {
+                checkLogin(socket);
+                const list = await Stack.getStackList(server, true);
+                const simpleStackList: Record<string, unknown> = {};
+                for (const [ name, stack ] of list) {
+                    simpleStackList[name] = stack.getSimpleData(socket.endpoint);
+                }
+                callbackResult({
+                    ok: true,
+                    stackList: simpleStackList,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // getStackLogs (bounded non-streaming log snapshot for API/MCP)
+        agentSocket.on("getStackLogs", async (stackName: unknown, options: unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+                const opts = (options && typeof options === "object") ? options as { service?: string; tail?: number; since?: string } : {};
+                const stack = await Stack.getStack(server, stackName);
+                const result = await stack.getLogs({
+                    service: typeof opts.service === "string" ? opts.service : undefined,
+                    tail: typeof opts.tail === "number" ? opts.tail : undefined,
+                    since: typeof opts.since === "string" ? opts.since : undefined,
+                });
+                callbackResult({
+                    ok: true,
+                    ...result,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // startStack
         agentSocket.on("startStack", async (stackName : unknown, callback) => {
             try {

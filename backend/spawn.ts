@@ -1,4 +1,4 @@
-export async function exec(cmd: string, args: string[], options?: { cwd?: string }): Promise<{
+export async function exec(cmd: string, args: string[], options?: { cwd?: string; timeoutMs?: number }): Promise<{
     stdout: string;
     stderr: string;
     exitCode: number;
@@ -9,15 +9,38 @@ export async function exec(cmd: string, args: string[], options?: { cwd?: string
         stderr: "pipe",
     });
 
-    const [ stdout, stderr, exitCode ] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    if (options?.timeoutMs && options.timeoutMs > 0) {
+        timer = setTimeout(() => {
+            timedOut = true;
+            try {
+                proc.kill();
+            } catch {
+                // ignore if already exited
+            }
+        }, options.timeoutMs);
+    }
 
-    return {
-        stdout,
-        stderr,
-        exitCode: exitCode ?? 1
-    };
+    try {
+        const [ stdout, stderr, exitCode ] = await Promise.all([
+            new Response(proc.stdout).text(),
+            new Response(proc.stderr).text(),
+            proc.exited,
+        ]);
+
+        if (timedOut) {
+            throw new Error(`Command timed out after ${options?.timeoutMs}ms`);
+        }
+
+        return {
+            stdout,
+            stderr,
+            exitCode: exitCode ?? 1
+        };
+    } finally {
+        if (timer) {
+            clearTimeout(timer);
+        }
+    }
 }

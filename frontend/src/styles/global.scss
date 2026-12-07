@@ -961,11 +961,12 @@ dialog::backdrop {
     background: var(--arbour-gradient);
 }
 .bg-secondary { background-color: var(--arbour-secondary); color: var(--arbour-text-on-primary); }
-.bg-info { color: var(--arbour-text-on-primary); background-color: var(--arbour-info); }
+.bg-success { color: var(--arbour-text-on-success); background-color: var(--arbour-success); }
+.bg-info { color: var(--arbour-text-on-info); background-color: var(--arbour-info); }
 .bg-warning { color: var(--arbour-text-on-warning); background-color: var(--arbour-warning); }
 .bg-danger { color: var(--arbour-text-on-danger); background-color: var(--arbour-danger); }
 .bg-maintenance { color: var(--arbour-text-on-maintenance); background-color: var(--arbour-maintenance); }
-.bg-dark { color: white; background-color: var(--arbour-bg-header); }
+.bg-dark { color: var(--arbour-text-on-header); background-color: var(--arbour-bg-header); }
 .bg-light { color: var(--arbour-text); background-color: var(--arbour-bg); }
 
 /* ─── Text utilities ──────────────────────────────────────────────────────── */

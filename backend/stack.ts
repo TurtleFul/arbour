@@ -25,6 +25,18 @@ import type { SimpleStackData, StackData, ServiceData, StatsData } from "../comm
 import { ComposeDocument } from "../common/compose-document";
 import { LABEL_STATUS_IGNORE, LABEL_IMAGEUPDATES_CHECK, LABEL_IMAGEUPDATES_IGNORE } from "../common/compose-labels";
 
+export interface HeadlessExecResult {
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+    durationMs: number;
+}
+
+export interface StackLogsResult {
+    logs: string;
+    truncated: boolean;
+}
+
 export class Stack {
 
     name: string;
@@ -904,5 +916,191 @@ export class Stack {
 
         terminal.join(socket);
         terminal.start();
+    }
+
+    /**
+     * Run a docker compose command headlessly (without a PTY/socket) and capture output.
+     */
+    private async runComposeHeadless(args: string[], actionLabel: string, timeoutMs = 120_000): Promise<HeadlessExecResult> {
+        const cwd = this.resolveComposeCwd();
+        if (!cwd) {
+            throw new Error(`Cannot resolve compose directory for stack '${this.name}'`);
+        }
+        const startedAt = Date.now();
+        const res = await exec("docker", [ "compose", ...args ], { cwd,
+            timeoutMs });
+        const durationMs = Date.now() - startedAt;
+        if (res.exitCode !== 0) {
+            const detail = (res.stderr || res.stdout).trim();
+            throw new Error(`Failed to ${actionLabel}${detail ? `: ${detail}` : ""}`);
+        }
+        return {
+            exitCode: res.exitCode,
+            stdout: res.stdout,
+            stderr: res.stderr,
+            durationMs,
+        };
+    }
+
+    async deployHeadless(): Promise<HeadlessExecResult> {
+        return await this.runComposeHeadless([ "up", "-d", "--remove-orphans" ], "deploy", 180_000);
+    }
+
+    async deleteHeadless(): Promise<HeadlessExecResult> {
+        Stack.assertValidStackName(this.name, this.server.stacksDir);
+        const res = await this.runComposeHeadless([ "down", "--remove-orphans" ], "delete", 120_000);
+        await fsAsync.rm(this.path, {
+            recursive: true,
+            force: true,
+        });
+        return res;
+    }
+
+    async startHeadless(): Promise<HeadlessExecResult> {
+        return await this.runComposeHeadless([ "up", "-d", "--remove-orphans" ], "start", 120_000);
+    }
+
+    async stopHeadless(): Promise<HeadlessExecResult> {
+        return await this.runComposeHeadless([ "stop" ], "stop", 120_000);
+    }
+
+    async restartHeadless(): Promise<HeadlessExecResult> {
+        return await this.runComposeHeadless([ "restart" ], "restart", 120_000);
+    }
+
+    async downHeadless(): Promise<HeadlessExecResult> {
+        return await this.runComposeHeadless([ "down" ], "down", 120_000);
+    }
+
+    async updateHeadless(pruneAfterUpdate = false, pruneAllAfterUpdate = false): Promise<HeadlessExecResult> {
+        const startedAt = Date.now();
+        const pullRes = await this.runComposeHeadless([ "pull" ], "pull", 300_000);
+        let stdout = pullRes.stdout;
+        let stderr = pullRes.stderr;
+
+        await this.updateData();
+        if (this.isStarted) {
+            const upRes = await this.runComposeHeadless([ "up", "-d", "--remove-orphans" ], "restart", 180_000);
+            stdout += upRes.stdout;
+            stderr += upRes.stderr;
+            await this.updateImageInfos();
+        }
+
+        if (pruneAfterUpdate) {
+            const dockerParams = [ "image", "prune", "-f" ];
+            if (pruneAllAfterUpdate) {
+                dockerParams.push("-a");
+            }
+            const pruneRes = await exec("docker", dockerParams, { timeoutMs: 120_000 });
+            stdout += pruneRes.stdout;
+            stderr += pruneRes.stderr;
+            if (pruneRes.exitCode !== 0) {
+                throw new Error(`Failed to prune images: ${(pruneRes.stderr || pruneRes.stdout).trim()}`);
+            }
+        }
+
+        return {
+            exitCode: 0,
+            stdout,
+            stderr,
+            durationMs: Date.now() - startedAt,
+        };
+    }
+
+    async startServiceHeadless(service: string): Promise<HeadlessExecResult> {
+        assertSafeDockerArg(service, "service");
+        const res = await this.runComposeHeadless([ "start", service ], `start service '${service}'`, 120_000);
+        await this.updateImageInfos();
+        return res;
+    }
+
+    async stopServiceHeadless(service: string): Promise<HeadlessExecResult> {
+        assertSafeDockerArg(service, "service");
+        return await this.runComposeHeadless([ "stop", service ], `stop service '${service}'`, 120_000);
+    }
+
+    async restartServiceHeadless(service: string): Promise<HeadlessExecResult> {
+        assertSafeDockerArg(service, "service");
+        return await this.runComposeHeadless([ "restart", service ], `restart service '${service}'`, 120_000);
+    }
+
+    async recreateServiceHeadless(service: string): Promise<HeadlessExecResult> {
+        assertSafeDockerArg(service, "service");
+        return await this.runComposeHeadless([ "up", "-d", "--force-recreate", service ], `recreate service '${service}'`, 180_000);
+    }
+
+    async updateServiceHeadless(service: string, pruneAfterUpdate = false, pruneAllAfterUpdate = false): Promise<HeadlessExecResult> {
+        assertSafeDockerArg(service, "service");
+        const startedAt = Date.now();
+        const pullRes = await this.runComposeHeadless([ "pull", service ], `pull service '${service}'`, 300_000);
+        const upRes = await this.runComposeHeadless([ "up", "-d", "--remove-orphans", service ], `restart service '${service}'`, 180_000);
+        let stdout = pullRes.stdout + upRes.stdout;
+        let stderr = pullRes.stderr + upRes.stderr;
+
+        await this.updateImageInfos();
+
+        if (pruneAfterUpdate) {
+            const dockerParams = [ "image", "prune", "-f" ];
+            if (pruneAllAfterUpdate) {
+                dockerParams.push("-a");
+            }
+            const pruneRes = await exec("docker", dockerParams, { timeoutMs: 120_000 });
+            stdout += pruneRes.stdout;
+            stderr += pruneRes.stderr;
+            if (pruneRes.exitCode !== 0) {
+                throw new Error(`Failed to prune images: ${(pruneRes.stderr || pruneRes.stdout).trim()}`);
+            }
+        }
+
+        return {
+            exitCode: 0,
+            stdout,
+            stderr,
+            durationMs: Date.now() - startedAt,
+        };
+    }
+
+    /**
+     * Fetch a bounded snapshot of compose logs (non-streaming) for API/MCP callers.
+     */
+    async getLogs(options?: { service?: string; tail?: number; since?: string }): Promise<StackLogsResult> {
+        const cwd = this.resolveComposeCwd();
+        if (!cwd) {
+            throw new Error(`Cannot resolve compose directory for stack '${this.name}'`);
+        }
+
+        const tail = Math.min(Math.max(1, Math.floor(options?.tail ?? 100)), 1000);
+        const args = [ "compose", "logs", "--no-color", "--tail", String(tail) ];
+
+        if (options?.since) {
+            assertSafeDockerArg(options.since, "since");
+            args.push("--since", options.since);
+        }
+
+        if (options?.service) {
+            assertSafeDockerArg(options.service, "service");
+            args.push(options.service);
+        }
+
+        const res = await exec("docker", args, { cwd,
+            timeoutMs: 30_000 });
+        if (res.exitCode !== 0) {
+            throw new Error(`Failed to fetch logs: ${(res.stderr || res.stdout).trim()}`);
+        }
+
+        const MAX_BYTES = 256 * 1024;
+        const combined = res.stdout || res.stderr;
+        if (Buffer.byteLength(combined, "utf8") > MAX_BYTES) {
+            const truncated = Buffer.from(combined, "utf8").subarray(-MAX_BYTES).toString("utf8");
+            return {
+                logs: truncated,
+                truncated: true,
+            };
+        }
+
+        return {
+            logs: combined,
+            truncated: false,
+        };
     }
 }

@@ -27,18 +27,20 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
     --arbour-bg-header-active: #3d484d;
 
     --arbour-text: #d3c6aa;           // fg
-    --arbour-text-on-primary: #2d353b;
-    --arbour-text-on-warning: #2d353b;
-    --arbour-text-on-danger: #2d353b;
-    --arbour-text-on-maintenance: #2d353b;
-    --arbour-text-muted: #859289;     // grey1
-    --arbour-text-subtle: #9da9a0;    // grey2
+    --arbour-text-on-primary: #232a2e;
+    --arbour-text-on-success: #232a2e;
+    --arbour-text-on-info: #232a2e;
+    --arbour-text-on-warning: #232a2e;
+    --arbour-text-on-danger: #232a2e;
+    --arbour-text-on-maintenance: #232a2e;
+    --arbour-text-muted: #96a49a;     // grey1 (AA contrast on bg0)
+    --arbour-text-subtle: #a8b5ac;    // grey2
 
     --arbour-gradient: linear-gradient(135deg, #a7c080 0%, #83c092 100%);
     --arbour-gradient-active: linear-gradient(135deg, #83c092 0%, #a7c080 100%);
 
     --arbour-dropdown-selected: #272e33;
-    --arbour-text-on-header: var(--arbour-text-subtle);
+    --arbour-text-on-header: var(--arbour-text);
     --arbour-header-link-hover: var(--arbour-highlight);
 
     --arbour-radius-sm: 6px;
@@ -60,22 +62,24 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
     --arbour-selection-bg: #1e2d44;
     --arbour-selection-color: #b1b8c0;
 
-    --arbour-bg-body: #090c10;
-    --arbour-bg: #0d1117;
-    --arbour-bg-deep: #070a10;
-    --arbour-bg-input-group: #282f39;
-    --arbour-bg-disabled: #232f3b;
-    --arbour-border: #1d2634;
+    --arbour-bg-body: #0d1117;
+    --arbour-bg: #161b22;
+    --arbour-bg-deep: #090c10;
+    --arbour-bg-input-group: #21262d;
+    --arbour-bg-disabled: #1c2128;
+    --arbour-border: #30363d;
     --arbour-bg-header: #161b22;
-    --arbour-bg-header-active: #222b35;
+    --arbour-bg-header-active: #212934;
 
-    --arbour-text: #b1b8c0;
+    --arbour-text: #c9d1d9;
     --arbour-text-on-primary: #020b05;
+    --arbour-text-on-success: #041a0c;
+    --arbour-text-on-info: #1a102b;
     --arbour-text-on-warning: #1a1a1a;
     --arbour-text-on-danger: #ffffff;
     --arbour-text-on-maintenance: #ffffff;
-    --arbour-text-muted: #575c62;
-    --arbour-text-subtle: #d1d1d1;
+    --arbour-text-muted: #8b949e;
+    --arbour-text-subtle: #b1bac4;
 
     --arbour-dropdown-selected: #161b22;
     --arbour-text-on-header: var(--arbour-text-subtle);
@@ -109,6 +113,8 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
     --arbour-text: #ede5ff;
     --arbour-text-on-primary: #1f1135;
+    --arbour-text-on-success: #162409;
+    --arbour-text-on-info: #1a1025;
     --arbour-text-on-warning: #1f1135;
     --arbour-text-on-danger: #3d0808;
     --arbour-text-on-maintenance: #0a2040;
@@ -126,10 +132,10 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 // ─── Retro — Beige Keyboard ───────────────────────────────────────────────────
 [data-theme="retro"] {
     // "Nineties" editor — warm cream paper, muted retro syntax accents
-    --arbour-primary: #1d8a86;        // teal
+    --arbour-primary: #177572;        // teal
     --arbour-secondary: #8a7f6e;
     --arbour-info: #4a6d8c;           // dusty blue
-    --arbour-success: #6f8a3f;        // olive
+    --arbour-success: #58702e;        // olive
     --arbour-danger: #b5403a;         // brick red
     --arbour-warning: #c2773f;        // burnt orange
     --arbour-maintenance: #8a5fa3;    // muted purple
@@ -151,14 +157,16 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
     --arbour-text: #4a4136;
     --arbour-text-on-primary: #ffffff;
+    --arbour-text-on-success: #ffffff;
+    --arbour-text-on-info: #ffffff;
     --arbour-text-on-warning: #2a1400;
     --arbour-text-on-danger: #ffffff;
     --arbour-text-on-maintenance: #ffffff;
-    --arbour-text-muted: #7d7160;
+    --arbour-text-muted: #63594a;
     --arbour-text-subtle: #5a5044;
 
     --arbour-dropdown-selected: #6f655a;
-    --arbour-text-on-header: #ddd3c0;   // light text for the dark brown surfaces
+    --arbour-text-on-header: #f5efdb;   // light text for the dark brown surfaces
     --arbour-text-on-header-muted: #b3a994;
     --arbour-header-link-hover: #ffffff;
 
@@ -168,11 +176,11 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
 // ─── Unicorn — Bright Light Pink ──────────────────────────────────────────────
 [data-theme="unicorn"] {
-    --arbour-primary: #ec4899;
+    --arbour-primary: #c81e72;
     --arbour-secondary: #a855f7;
-    --arbour-info: #6366f1;
+    --arbour-info: #4f46e5;
     --arbour-success: #10b981;
-    --arbour-danger: #e05050;
+    --arbour-danger: #c93030;
     --arbour-warning: #f59e0b;
     --arbour-maintenance: #10b981;
     --arbour-highlight: #fda4af;
@@ -188,19 +196,21 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
     --arbour-bg-input-group: #fceaf8;
     --arbour-bg-disabled: #f5d0ea;
     --arbour-border: #f472b6;
-    --arbour-bg-header: #ec4899;
-    --arbour-bg-header-active: #db2777;
+    --arbour-bg-header: #c81e72;
+    --arbour-bg-header-active: #a6145d;
 
     --arbour-text: #1e0030;
     --arbour-text-on-primary: #ffffff;
+    --arbour-text-on-success: #06291d;
+    --arbour-text-on-info: #ffffff;
     --arbour-text-on-warning: #1e0030;
     --arbour-text-on-danger: #ffffff;
     --arbour-text-on-maintenance: #0a2010;
-    --arbour-text-muted: #8840b0;
-    --arbour-text-subtle: #a860c8;
+    --arbour-text-muted: #7c34a6;
+    --arbour-text-subtle: #6b2b94;
 
-    --arbour-dropdown-selected: #ec4899;
-    --arbour-text-on-header: rgba(255, 255, 255, 0.85);
+    --arbour-dropdown-selected: #c81e72;
+    --arbour-text-on-header: #ffffff;
     --arbour-text-on-header-muted: rgba(255, 255, 255, 0.72);
     --arbour-header-link-hover: #ffffff;
 
@@ -232,10 +242,12 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
     --arbour-text: #abb2bf;           // fg
     --arbour-text-on-primary: #11151b;
+    --arbour-text-on-success: #16240c;
+    --arbour-text-on-info: #0c2226;
     --arbour-text-on-warning: #2a1d00;
     --arbour-text-on-danger: #2a0a0c;
     --arbour-text-on-maintenance: #1a0a28;
-    --arbour-text-muted: #828997;
+    --arbour-text-muted: #9098a6;
     --arbour-text-subtle: #9da5b4;
 
     --arbour-dropdown-selected: #2c313a;
