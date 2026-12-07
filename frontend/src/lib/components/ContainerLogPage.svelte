@@ -126,7 +126,7 @@ h1 { font-size: 1.4rem; margin: 0; }
 .btn-sm { padding: 0.2rem 0.5rem; }
 .btn-primary { background: var(--arbour-primary); color: var(--arbour-text-on-primary); border-color: var(--arbour-primary); }
 .btn-ghost { background: var(--arbour-bg-deep); color: var(--arbour-text-muted); }
-.btn-ghost:hover { background: var(--arbour-bg-header-active); color: var(--arbour-text); }
+.btn-ghost:hover { background: var(--arbour-bg-header-active); color: var(--arbour-text-on-header); }
 
 .terminal-wrap { position: relative; }
 

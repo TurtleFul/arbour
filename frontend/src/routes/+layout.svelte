@@ -169,6 +169,7 @@ onMount(() => {
 <style>
 header {
     background-color: var(--arbour-bg-header);
+    color: var(--arbour-text-on-header);
     border-bottom-color: var(--arbour-bg-header) !important;
 }
 

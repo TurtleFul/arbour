@@ -42,17 +42,18 @@ export function getServiceEvents(
     limit = 50
 ): ServiceEventEntry[] {
     const db = getDb();
+    const whereClause = serviceName === ""
+        ? eq(serviceEventLog.stackName, stackName)
+        : and(
+            eq(serviceEventLog.stackName, stackName),
+            or(
+                eq(serviceEventLog.serviceName, serviceName),
+                eq(serviceEventLog.serviceName, "")
+            )
+        );
     return db.select()
         .from(serviceEventLog)
-        .where(
-            and(
-                eq(serviceEventLog.stackName, stackName),
-                or(
-                    eq(serviceEventLog.serviceName, serviceName),
-                    eq(serviceEventLog.serviceName, "")
-                )
-            )
-        )
+        .where(whereClause)
         .orderBy(desc(serviceEventLog.timestamp))
         .limit(limit)
         .all() as ServiceEventEntry[];

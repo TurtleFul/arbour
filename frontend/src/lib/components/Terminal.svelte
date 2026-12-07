@@ -233,7 +233,7 @@ export { clearTerminal, resetTerminal, bind, rebind, updateTerminalSize };
 
 <style>
 .terminal-wrap {
-    background-color: #000;
+    background-color: #000; /* theme-ignore: xterm canvas background */
     padding: 10px;
     height: 100%;
 }
