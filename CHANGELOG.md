@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] — 2026-12-07
+
+### Added
+- **Opt-In REST API (`/api/v1`) & MCP Server (`/mcp`) for AI Agents**:
+  - Disabled by default in **Settings → API & MCP**; returns `404` across all API, MCP, and OAuth endpoints until explicitly enabled.
+  - **OAuth 2.1 Authentication** (RFC 9728 / RFC 8414 / RFC 7591 / RFC 7009) with PKCE `S256`, dynamic client registration, rotating refresh tokens with replay revocation, a browser consent screen (`/oauth/consent`) supporting Arbour login + 2FA, and revocable client grants in Settings.
+  - **Fine-Grained Permission Scopes** (`hosts:read`, `stacks:read`, `stacks:env:read`, `stacks:operate`, `stacks:write`, `stacks:delete`) enforced at both a global server ceiling and per-grant level, with `.env` contents redacted unless `stacks:env:read` is explicitly held.
+  - **Multi-Host Support (`HostConnectionPool`)**: REST and MCP calls can inspect and manage stacks across both the local instance and connected remote Arbour hosts.
+  - **Thin Streamable HTTP MCP Adapter** delegating directly to `/api/v1`, dynamically filtering exposed tools by the token's granted scopes, and logging all agent-initiated lifecycle events with `trigger: "mcp"` (or `"api"`).
+  - Served OpenAPI 3.1 specification at `/api/v1/openapi.json` and added a repeatable E2E smoke test script (`extra/test-mcp-e2e.ts`).
+- **3-Layer Multi-Theme Contrast & UI Test Suite**:
+  - **Layer 1 (`theme-contrast.test.ts`)**: 97 automated WCAG 2.1 AA (≥ 4.5:1) token contrast and contract checks across all 6 themes.
+  - **Layer 2 (`theme-guardrails.test.ts`)**: static checks preventing raw Bootstrap contrast overrides, hardcoded hex colors in component styles, and unpaired `--arbour-bg-header*` backgrounds.
+  - **Layer 3 (`bun run test:ui`)**: standalone Playwright + `@axe-core/playwright` audit verifying WCAG AA contrast, checkbox geometry, and horizontal overflow across all 6 themes × 9 routes (54 rendered views).
+
+### Changed
+- **Renamed user-facing "Agent" terminology to "Host"** ("Add Host", "Hosts", etc.) to avoid confusion with AI agents while preserving internal `instanceManager` naming, SQLite `agent` table, and Socket.IO wire compatibility with older Arbour instances.
+- **Modernized Dropdown Menus**: removed the misaligned top arrow caret, anchored `.dropdown-menu` cleanly below its trigger (`top: 100%`), left-aligned button items, added inset rounded item highlights with a high-contrast danger hover state, and added a subtle entrance transition.
+
+### Fixed
+- **Theme Contrast & Accessibility across all 6 themes**:
+  - Improved **Dockge Classic** surface separation and muted text contrast (`#8b949e` on `#161b22`), and brought **Arbour**, **Retro**, **Unicorn**, and **Almost One Dark** tokens up to WCAG 2.1 AA across all foreground/background pairs.
+  - Added `--arbour-text-on-success` and `--arbour-text-on-info` tokens and wired `.bg-success`, `.bg-info`, and `.bg-dark` in `global.scss`.
+  - Fixed unreadable selected/hovered stack items (`StackListItem`), inactive container badges (`Container`), and ghost button hover states (`ContainerLogPage`, `ContainerTerminalPage`, `ProgressTerminal`) on light-body/dark-header themes (**Retro** & **Unicorn**).
+  - Replaced `opacity: 0.4` on unmanaged/inactive stack items with `--arbour-text-muted` + dashed border so badges and stack names stay legible.
+  - Fixed flexbox checkbox squishing in Settings → API & MCP and the OAuth consent page.
+
 ## [0.7.0] — 2026-12-07
 
 ### Changed
