@@ -46,14 +46,19 @@ const isActive = $derived(page.url.pathname === url);
 
 .item:hover {
     background-color: var(--arbour-bg-header-active);
+    color: var(--arbour-text-on-header);
     border-color: var(--arbour-text-muted);
 }
 .item.active {
     background-color: var(--arbour-bg-header-active);
+    color: var(--arbour-text-on-header);
     border-color: var(--arbour-primary);
     box-shadow: inset 3px 0 0 var(--arbour-primary);
 }
-.item.disabled { opacity: 0.4; }
+.item.disabled {
+    color: var(--arbour-text-muted);
+    border-style: dashed;
+}
 
 .title { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
 

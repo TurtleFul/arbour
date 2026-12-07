@@ -258,6 +258,7 @@ onDestroy(() => {
 .list-header {
     padding: 0.6rem 0.75rem;
     background: var(--arbour-bg-header);
+    color: var(--arbour-text-on-header);
     border-bottom: 1px solid var(--arbour-border);
     flex-shrink: 0;
 }

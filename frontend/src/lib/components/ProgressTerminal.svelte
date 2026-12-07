@@ -265,6 +265,7 @@ onDestroy(() => {
 
 .drawer-icon-btn:hover {
     background: var(--arbour-bg-header-active);
+    color: var(--arbour-text-on-header);
     opacity: 1;
 }
 

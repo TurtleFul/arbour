@@ -587,7 +587,7 @@ function updateChangelogLink(link: string) {
 .port-link { display: inline-flex; align-items: center; text-decoration: none; }
 
 .badge-running { background: var(--arbour-primary); color: var(--arbour-text-on-primary); }
-.badge-inactive { background: var(--arbour-bg-header-active); color: var(--arbour-text-on-header-muted, var(--arbour-text-muted)); }
+.badge-inactive { background: var(--arbour-bg-header-active); color: var(--arbour-text-on-header); }
 
 .stats-row {
     display: flex;

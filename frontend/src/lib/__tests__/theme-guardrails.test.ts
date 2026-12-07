@@ -64,4 +64,32 @@ describe("Theme design-system guardrails", () => {
 
         expect(violations).toEqual([]);
     });
+
+    test("rules using --arbour-bg-header or --arbour-bg-header-active pair it with --arbour-text-on-header", () => {
+        const violations: string[] = [];
+        const styleBlockRegex = /<style[^>]*>([\s\S]*?)<\/style>/gi;
+        const ruleRegex = /([^{}]+)\{([^{}]+)\}/g;
+
+        for (const file of svelteFiles) {
+            const content = fs.readFileSync(file, "utf8");
+            let block: RegExpExecArray | null;
+            while ((block = styleBlockRegex.exec(content)) !== null) {
+                let rule: RegExpExecArray | null;
+                while ((rule = ruleRegex.exec(block[1])) !== null) {
+                    const selector = rule[1].trim();
+                    const body = rule[2];
+                    if (body.includes("theme-ignore")) {
+                        continue;
+                    }
+                    const setsHeaderBg = /background(?:-color)?\s*:\s*var\(--arbour-bg-header(?:-active)?\)/.test(body);
+                    const setsHeaderText = /color\s*:\s*var\(--arbour-text-on-header/.test(body);
+                    if (setsHeaderBg && !setsHeaderText) {
+                        violations.push(`${path.relative(FRONTEND_SRC, file)} (${selector})`);
+                    }
+                }
+            }
+        }
+
+        expect(violations).toEqual([]);
+    });
 });
