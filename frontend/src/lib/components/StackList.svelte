@@ -9,6 +9,7 @@ import { CREATED_FILE, CREATED_STACK, EXITED, RUNNING, RUNNING_AND_EXITED, Stack
 import type { SimpleStackData } from "../../../../common/types";
 import Icon from "./Icon.svelte";
 import StackListItem from "./StackListItem.svelte";
+import { clickOutside } from "#lib/actions/clickOutside";
 
 const { embedded = false } : { embedded?: boolean } = $props();
 
@@ -165,16 +166,15 @@ onDestroy(() => {
                 </button>
                 <input class="form-control" bind:value={searchText} placeholder={$t("search")} autocomplete="off" />
 
-                <div class="filter-wrap">
-                    <button class={[ "btn btn-normal", { active: filterOpen,
+                <div class="filter-wrap" use:clickOutside={() => (filterOpen = false)}>
+                    <button type="button" class={[ "btn btn-normal", { active: filterOpen,
                         "filter-active": filtersActive }]} onclick={() => (filterOpen = !filterOpen)}
-                        title={$t("filter")}>
+                        title={$t("filter")} aria-label={$t("filter")} aria-expanded={filterOpen}>
                         <Icon name="filter" />
                     </button>
 
                     {#if filterOpen}
-                        <div class="dropdown-menu show dropdown-menu-end filter-dropdown" role="menu" tabindex="-1"
-                            onmouseleave={() => (filterOpen = false)}>
+                        <div class="dropdown-menu show dropdown-menu-end filter-dropdown" role="menu" tabindex="-1">
                             <button class="dropdown-item" disabled={!hasSelectedFilters}
                                 onclick={() => {
                                     socketStore.stackFilter.clear();
@@ -206,7 +206,7 @@ onDestroy(() => {
                 </div>
             </div>
 
-            <button class="refresh-btn" title={$t("checkForUpdates")} disabled={checkingForUpdates} onclick={checkForUpdates}>
+            <button type="button" class="refresh-btn" title={$t("checkForUpdates")} aria-label={$t("checkForUpdates")} disabled={checkingForUpdates} onclick={checkForUpdates}>
                 <Icon name={checkingForUpdates ? "spinner" : "arrows-rotate"} spin={checkingForUpdates} />
             </button>
         </div>
@@ -223,7 +223,8 @@ onDestroy(() => {
             {@const grouped = socketStore.agentCount > 1}
             <div class={[ "agent-group", { grouped }]}>
                 {#if grouped}
-                    <button class={[ "agent-header", { closed: closedAgents.get(agent.endpoint) }]}
+                    <button type="button" class={[ "agent-header", { closed: closedAgents.get(agent.endpoint) }]}
+                        aria-expanded={!closedAgents.get(agent.endpoint)}
                         onclick={() => toggleAgent(agent.endpoint)}>
                         <Icon name={closedAgents.get(agent.endpoint) ? "chevron-right" : "chevron-down"} class="agent-chevron" />
                         <span class="agent-name">{socketStore.getAgentName(agent.endpoint)}</span>

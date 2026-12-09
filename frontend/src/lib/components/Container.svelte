@@ -332,7 +332,13 @@ function updateChangelogLink(link: string) {
 
         {#if stats}
             <div class="stats-row">
-                <button class="stats-toggle" onclick={() => (expandedStats = !expandedStats)}>
+                <button
+                    type="button"
+                    class="stats-toggle"
+                    aria-label={expandedStats ? "Collapse stats" : "Expand stats"}
+                    aria-expanded={expandedStats}
+                    onclick={() => (expandedStats = !expandedStats)}
+                >
                     <Icon name={expandedStats ? "chevron-down" : "chevron-right"} />
                 </button>
                 {#if !expandedStats}

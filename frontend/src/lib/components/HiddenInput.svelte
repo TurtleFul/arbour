@@ -31,7 +31,12 @@ let visible = $state(false);
         {required}
         {readonly}
     />
-    <button type="button" onclick={() => (visible = !visible)}>
+    <button
+        type="button"
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        onclick={() => (visible = !visible)}
+    >
         <Icon name={visible ? "eye-slash" : "eye"} />
     </button>
 </div>

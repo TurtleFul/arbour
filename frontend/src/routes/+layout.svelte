@@ -53,7 +53,7 @@ onMount(() => {
     {:else}
         <div class={layoutClass}>
         {#if !socketStore.socketIO.connected && !socketStore.socketIO.firstConnect}
-            <div class="lost-connection">
+            <div class="lost-connection" role="alert">
                 <div class="container-fluid">
                     {socketStore.socketIO.connectionErrorMsg}
                     {#if socketStore.socketIO.showReverseProxyGuide}
@@ -73,7 +73,7 @@ onMount(() => {
                     <span class="d-none d-md-inline fs-4 title ms-2">Arbour</span>
                 </a>
                 {#if hasNewVersion}
-                    <a target="_blank" href="https://github.com/turtleful/arbour/releases" class="ms-2 me-3 notification-icon">
+                    <a target="_blank" rel="noopener noreferrer" href="https://github.com/turtleful/arbour/releases" class="ms-2 me-3 notification-icon" aria-label={$t("checkUpdate")} title={$t("checkUpdate")}>
                         <Icon name="arrow-up" />
                     </a>
                 {/if}
@@ -106,7 +106,7 @@ onMount(() => {
 
                     <li class="nav-item">
                         <div class="dropdown dropdown-profile-pic" use:clickOutside={() => (dropdownOpen = false)}>
-                            <button type="button" class={[ "nav-link profile-toggle", { active: dropdownOpen }]} onclick={() => (dropdownOpen = !dropdownOpen)}>
+                            <button type="button" class={[ "nav-link profile-toggle", { active: dropdownOpen }]} aria-label="Account menu" aria-expanded={dropdownOpen} onclick={() => (dropdownOpen = !dropdownOpen)}>
                                 <span class="profile-pic d-none d-sm-flex">{socketStore.usernameFirstChar}</span>
                                 <Icon name="ellipsis-v" />
                             </button>
