@@ -256,7 +256,10 @@ function startUpdateStackDataTimeout() {
 }
 
 function updateStackData() {
-    if (!isAdd && !isEditMode) {
+    if (stopUpdateTimeouts) {
+        return;
+    }
+    if (!isAdd && !isEditMode && !document.hidden && socketStore.socketIO.connected) {
         socketStore.emitAgent(endpoint, "updateStackData", stack.name, (res: SocketRes & { stack?: StackData }) => {
             if (res.ok && res.stack && !isEditMode && !stopUpdateTimeouts) {
                 const contentChanged =
@@ -282,9 +285,12 @@ function startUpdateServiceStatsTimeout() {
 }
 
 function updateServiceStats() {
-    if (!isAdd && !isEditMode) {
+    if (stopUpdateTimeouts) {
+        return;
+    }
+    if (!isAdd && !isEditMode && !document.hidden && socketStore.socketIO.connected) {
         socketStore.emitAgent(endpoint, "updateServiceStats", stack.name, (res: SocketRes & { serviceStats?: Record<string, unknown> }) => {
-            if (res.ok) {
+            if (res.ok && !stopUpdateTimeouts) {
                 serviceStats = res.serviceStats;
             }
         });
@@ -561,7 +567,7 @@ onMount(() => {
         loadStack();
     }
     window.addEventListener("beforeunload", handleBeforeUnload);
-    updateStackData();
+    startUpdateStackDataTimeout();
     startUpdateServiceStatsTimeout();
 });
 
@@ -810,10 +816,8 @@ onDestroy(() => {
                         <Icon name={yamlCopied ? "check" : "copy"} />
                     </button>
                 {/if}
-                {#key isEditMode}
-                    <CodeEditor bind:value={stack.composeYAML} lang="yaml" isReadonly={!isEditMode}
-                        onfocus={() => (editorFocus = true)} onblur={() => (editorFocus = false)} />
-                {/key}
+                <CodeEditor bind:value={stack.composeYAML} lang="yaml" isReadonly={!isEditMode}
+                    onfocus={() => (editorFocus = true)} onblur={() => (editorFocus = false)} />
             </div>
             {#if isEditMode && yamlError}
                 <div class="alert alert-danger">{yamlError}</div>

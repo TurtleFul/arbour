@@ -1,5 +1,5 @@
 <script lang="ts">
-import { renderSafeMarkdown } from "#lib/sanitize";
+import { renderSafeMarkdown } from "#lib/markdown";
 import changelog from "../../../../../CHANGELOG.md?raw";
 
 const htmlContent = renderSafeMarkdown(changelog);
