@@ -112,9 +112,28 @@ function revokeGrant(grantId: number) {
     });
 }
 
+function fallbackCopyText(text: string): boolean {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+        return document.execCommand("copy");
+    } finally {
+        document.body.removeChild(textarea);
+    }
+}
+
 async function copyText(key: string, text: string) {
     try {
-        await navigator.clipboard.writeText(text);
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+        } else if (!fallbackCopyText(text)) {
+            throw new Error("Copy failed");
+        }
         copiedKey = key;
         setTimeout(() => {
             if (copiedKey === key) {
@@ -122,6 +141,19 @@ async function copyText(key: string, text: string) {
             }
         }, 2000);
     } catch {
+        try {
+            if (fallbackCopyText(text)) {
+                copiedKey = key;
+                setTimeout(() => {
+                    if (copiedKey === key) {
+                        copiedKey = null;
+                    }
+                }, 2000);
+                return;
+            }
+        } catch {
+            // Fall through to error toast
+        }
         toastStore.error("Failed to copy to clipboard");
     }
 }

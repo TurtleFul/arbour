@@ -837,6 +837,16 @@ onDestroy(() => {
             {/if}
         </div>
     </div>
+{:else if !processing && loadError}
+    <div class="shadow-box big-padding mb-3" role="alert">
+        <p class="text-danger mb-3">Failed to load stack "{stack.name}".</p>
+        <button type="button" class="btn btn-primary" onclick={() => {
+            processing = true;
+            loadStack();
+        }}>
+            <Icon name="arrows-rotate" /> Retry
+        </button>
+    </div>
 {:else if !processing && !loadError}
     <div class="shadow-box big-padding mb-3">
         <p>{$t("stackNotManagedByArbourMsg")}</p>

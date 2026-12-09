@@ -10,6 +10,13 @@ let token = $state("");
 let processing = $state(false);
 let tokenRequired = $state(false);
 let res = $state<SocketRes | null>(null);
+let otpInputEl = $state<HTMLInputElement | undefined>(undefined);
+
+$effect(() => {
+    if (tokenRequired && otpInputEl) {
+        otpInputEl.focus();
+    }
+});
 
 const origTitle = document.title;
 onMount(() => {
@@ -65,6 +72,7 @@ function submit() {
             <div class="form-floating mb-3">
                 <input
                     id="login-otp"
+                    bind:this={otpInputEl}
                     class="form-control"
                     bind:value={token}
                     type="text"
@@ -85,6 +93,21 @@ function submit() {
         <button class="btn btn-primary w-100" type="submit" disabled={processing}>
             {$t("Login")}
         </button>
+
+        {#if tokenRequired}
+            <button
+                type="button"
+                class="btn btn-normal w-100 mt-2"
+                disabled={processing}
+                onclick={() => {
+                    tokenRequired = false;
+                    token = "";
+                    res = null;
+                }}
+            >
+                Back
+            </button>
+        {/if}
 
         {#if res && !res.ok}
             <div class="alert alert-danger mt-3" role="alert">
