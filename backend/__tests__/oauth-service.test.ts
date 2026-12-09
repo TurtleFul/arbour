@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import crypto from "node:crypto";
-import { initDb, closeDb } from "../db/index";
+import { initDb, getDb, closeDb } from "../db/index";
 import { runMigrations } from "./helpers";
 import { Settings } from "../settings";
 import {
@@ -28,6 +28,7 @@ function makePkce() {
 beforeEach(() => {
     const db = initDb(":memory:");
     runMigrations(db.$client);
+    db.$client.run("INSERT INTO user (id, username, password, active) VALUES (1, 'admin', 'hash', 1)");
     Settings.cacheList = {};
 });
 
@@ -196,6 +197,80 @@ describe("OAuth 2.1 lifecycle", () => {
         revokeGrant(grants[0].id);
 
         expect(await verifyAccessToken(tokens.access_token)).toBeNull();
+        expect(listActiveGrants()).toHaveLength(0);
+    });
+
+    test("deactivating the user invalidates access and refresh tokens", async () => {
+        await setApiMcpSettings({
+            apiMcpEnabled: true,
+            apiAllowedScopes: [ "hosts:read" ],
+        });
+        const client = registerClient({
+            clientName: "User Check Client",
+            redirectUris: [ "http://localhost:8765/cb" ],
+        });
+        const { verifier, challenge } = makePkce();
+        const { code } = await createAuthorizationCode({
+            clientId: client.client_id,
+            userId: 1,
+            redirectUri: "http://localhost:8765/cb",
+            approvedScopes: [ "hosts:read" ],
+            codeChallenge: challenge,
+        });
+        const tokens = await exchangeAuthorizationCode({
+            code,
+            clientId: client.client_id,
+            redirectUri: "http://localhost:8765/cb",
+            codeVerifier: verifier,
+        });
+
+        expect(await verifyAccessToken(tokens.access_token)).not.toBeNull();
+
+        // Deactivate user
+        getDb().$client.run("UPDATE user SET active = 0 WHERE id = 1");
+
+        expect(await verifyAccessToken(tokens.access_token)).toBeNull();
+        await expect(refreshAccessToken({
+            refreshToken: tokens.refresh_token,
+            clientId: client.client_id,
+        })).rejects.toThrow(OAuthError);
+    });
+
+    test("concurrent refreshAccessToken calls only allow one rotation and revoke the family on collision", async () => {
+        await setApiMcpSettings({
+            apiMcpEnabled: true,
+            apiAllowedScopes: [ "hosts:read" ],
+        });
+        const client = registerClient({
+            clientName: "Race Client",
+            redirectUris: [ "http://localhost:8765/cb" ],
+        });
+        const { verifier, challenge } = makePkce();
+        const { code } = await createAuthorizationCode({
+            clientId: client.client_id,
+            userId: 1,
+            redirectUri: "http://localhost:8765/cb",
+            approvedScopes: [ "hosts:read" ],
+            codeChallenge: challenge,
+        });
+        const tokens = await exchangeAuthorizationCode({
+            code,
+            clientId: client.client_id,
+            redirectUri: "http://localhost:8765/cb",
+            codeVerifier: verifier,
+        });
+
+        const results = await Promise.allSettled([
+            refreshAccessToken({ refreshToken: tokens.refresh_token,
+                clientId: client.client_id }),
+            refreshAccessToken({ refreshToken: tokens.refresh_token,
+                clientId: client.client_id }),
+        ]);
+
+        const fulfilled = results.filter((r) => r.status === "fulfilled");
+        const rejected = results.filter((r) => r.status === "rejected");
+        expect(fulfilled).toHaveLength(1);
+        expect(rejected).toHaveLength(1);
         expect(listActiveGrants()).toHaveLength(0);
     });
 });

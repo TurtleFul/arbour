@@ -149,7 +149,7 @@ export class ApiRouter extends Router {
         // OpenAPI spec
         router.get("/api/v1/openapi.json", requireApiEnabled, async (req, res) => {
             const settings = await getApiMcpSettings();
-            const baseUrl = resolvePublicBaseUrl(req, settings);
+            const baseUrl = await resolvePublicBaseUrl(req, settings);
             res.json(buildOpenApiSpec(baseUrl, String(server.packageJSON.version ?? "0.0.0")));
         });
 
@@ -186,7 +186,7 @@ export class ApiRouter extends Router {
 
                 if (wantEnv && !req.oauth?.scopes.includes("stacks:env:read")) {
                     const settings = await getApiMcpSettings();
-                    const baseUrl = resolvePublicBaseUrl(req, settings);
+                    const baseUrl = await resolvePublicBaseUrl(req, settings);
                     res.setHeader(
                         "WWW-Authenticate",
                         `Bearer error="insufficient_scope", scope="stacks:env:read", resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`
@@ -285,7 +285,7 @@ export class ApiRouter extends Router {
                 const requiredScope = action === "deploy" ? "stacks:write" : "stacks:operate";
                 if (!req.oauth?.scopes.includes(requiredScope)) {
                     const settings = await getApiMcpSettings();
-                    const baseUrl = resolvePublicBaseUrl(req, settings);
+                    const baseUrl = await resolvePublicBaseUrl(req, settings);
                     res.setHeader(
                         "WWW-Authenticate",
                         `Bearer error="insufficient_scope", scope="${requiredScope}", resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`
