@@ -51,16 +51,69 @@ jobs:
         run: bun run build:frontend
 
       - name: Upload frontend bundle
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: frontend-dist
           retention-days: 1
 
+  e2e:
+    name: E2E (Playwright)
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download frontend bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend-dist
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Chromium browser
+        run: bunx playwright install --with-deps chromium
+
+      - name: Pre-pull test image
+        run: docker pull busybox:stable
+
+      - name: Run Playwright E2E tests
+        run: bun run test:ui
+
+      - name: Upload Playwright report & traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
   build-image:
     name: Build image (${{ matrix.arch }})
-    needs: ci
+    needs: [ci, e2e]
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
