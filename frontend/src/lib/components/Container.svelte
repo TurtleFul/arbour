@@ -359,7 +359,7 @@ function updateChangelogLink(link: string) {
             <div class="config">
                 <div class="config-section">
                     <h5>{$t("dockerImage")}</h5>
-                    <input class="form-control" bind:value={composeService.image} oninput={() => ctx.notifyDocChanged()} list="image-datalist-{name}" />
+                    <input class="form-control" bind:value={composeService.rawImage} oninput={() => ctx.notifyDocChanged()} list="image-datalist-{name}" />
                     <datalist id="image-datalist-{name}">
                         <option value="louislam/uptime-kuma:1"></option>
                     </datalist>

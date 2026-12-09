@@ -141,6 +141,23 @@ function stopComposeAction(ok = true) {
     progressTerminalRef?.hideWithTimeout(ok);
 }
 
+function syncYamlFromDoc() {
+    const yaml = composeDocument.toYAML();
+    if (yaml !== stack.composeYAML) {
+        stack = { ...stack,
+            composeYAML: yaml };
+    }
+    docVersion++;
+}
+
+function notifyDocChanged() {
+    if (isEditMode && !editorFocus) {
+        syncYamlFromDoc();
+    } else {
+        docVersion++;
+    }
+}
+
 setContext(COMPOSE_CONTEXT, {
     get endpoint() {
         return endpoint;
@@ -163,17 +180,8 @@ setContext(COMPOSE_CONTEXT, {
     startComposeAction,
     stopComposeAction,
     saveStack,
-    syncYamlFromDoc() {
-        const yaml = composeDocument.toYAML();
-        if (yaml !== stack.composeYAML) {
-            stack = { ...stack,
-                composeYAML: yaml };
-        }
-        docVersion++;
-    },
-    notifyDocChanged() {
-        docVersion++;
-    },
+    syncYamlFromDoc,
+    notifyDocChanged,
 });
 
 function yamlCodeChange() {
@@ -194,23 +202,27 @@ function yamlCodeChange() {
     }
 }
 
-$effect(() => {
-    if (editorFocus && stack.composeYAML !== undefined) {
-        yamlCodeChange();
+function validateComposeBeforeSubmit(): ComposeDocument | null {
+    try {
+        const doc = new ComposeDocument(stack.composeYAML, stack.composeENV);
+        composeDocument = doc;
+        clearTimeout(yamlErrorTimeout);
+        yamlError = "";
+        return doc;
+    } catch (e) {
+        clearTimeout(yamlErrorTimeout);
+        const msg = e instanceof Error ? e.message : String(e);
+        yamlError = msg;
+        socketStore.toastError(msg);
+        return null;
     }
-});
+}
 
 $effect(() => {
-    void docVersion; // re-serialize when a GUI editor signals an in-place mutation
-    // Only in edit mode: GUI editors can't mutate the document in view mode, and
-    // re-serializing there fights the updateStackData poll (normalized YAML vs
-    // raw file content), causing repeated full-document replaces in the editor.
-    if (isEditMode && !editorFocus) {
-        const yaml = composeDocument.toYAML();
-        if (yaml !== stack.composeYAML) {
-            stack = { ...stack,
-                composeYAML: yaml };
-        }
+    const yaml = stack.composeYAML;
+    const env = stack.composeENV;
+    if (editorFocus && (yaml !== undefined || env !== undefined)) {
+        yamlCodeChange();
     }
 });
 
@@ -226,6 +238,7 @@ function updateStackData() {
         socketStore.emitAgent(endpoint, "updateStackData", stack.name, (res: SocketRes & { stack?: StackData }) => {
             if (res.ok && res.stack && !isEditMode && !stopUpdateTimeouts) {
                 stack = res.stack;
+                yamlCodeChange();
             }
         });
     }
@@ -280,13 +293,17 @@ function loadAutoUpdateSettings() {
 }
 
 function deployStack() {
-    if (composeDocument.services.isEmpty()) {
+    const doc = validateComposeBeforeSubmit();
+    if (!doc) {
+        return;
+    }
+    if (doc.services.isEmpty()) {
         socketStore.toastError("No services found in compose.yaml");
         return;
     }
-    const serviceNames = composeDocument.services.names;
+    const serviceNames = doc.services.names;
     if (!stack.name && serviceNames.length > 0) {
-        const svc = composeDocument.services.getService(serviceNames[0]);
+        const svc = doc.services.getService(serviceNames[0]);
         stack = { ...stack,
             name: svc.get("container_name", serviceNames[0]) };
     }
@@ -302,6 +319,9 @@ function deployStack() {
 }
 
 function saveStack() {
+    if (!validateComposeBeforeSubmit()) {
+        return;
+    }
     processing = true;
     socketStore.emitAgent(stack.endpoint, "saveStack", stack.name, stack.composeYAML, stack.composeENV, isAdd, (res: SocketRes) => {
         processing = false;
@@ -385,7 +405,7 @@ function addContainer() {
         socketStore.toastError("Container name already exists"); return;
     }
     composeDocument.services.set(newContainerName, { restart: "unless-stopped" });
-    docVersion++;
+    syncYamlFromDoc();
     newContainerName = "";
     setTimeout(() => {
         containerListRef?.lastElementChild?.scrollIntoView({ block: "start",
