@@ -48,18 +48,41 @@ const tokenRateLimiter = new KumaRateLimiter({
     errorMessage: "Too many token requests, please try again later.",
 });
 
-export function resolvePublicBaseUrl(req: Request, settings: ApiMcpSettings): string {
+const SAFE_HOST_RE = /^(?:[a-zA-Z0-9._-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/;
+
+function sanitizeProto(raw: string | undefined, fallback: string): string {
+    const candidate = raw?.split(",")[0]?.trim().toLowerCase();
+    if (candidate === "http" || candidate === "https") {
+        return candidate;
+    }
+    return fallback === "https" ? "https" : "http";
+}
+
+function sanitizeHost(raw: string | undefined, fallback: string): string {
+    const candidate = raw?.split(",")[0]?.trim();
+    if (candidate && SAFE_HOST_RE.test(candidate)) {
+        return candidate;
+    }
+    return SAFE_HOST_RE.test(fallback) ? fallback : "localhost:5001";
+}
+
+export async function resolvePublicBaseUrl(req: Request, settings: ApiMcpSettings): Promise<string> {
     if (settings.apiExternalUrl) {
         return settings.apiExternalUrl;
     }
-    const forwardedProto = req.headers["x-forwarded-proto"];
-    const proto = (typeof forwardedProto === "string" && forwardedProto.split(",")[0]?.trim())
-        || req.protocol
-        || "http";
-    const forwardedHost = req.headers["x-forwarded-host"];
-    const host = (typeof forwardedHost === "string" && forwardedHost.split(",")[0]?.trim())
-        || req.headers.host
-        || "localhost:5001";
+    const trustProxy = Boolean(await Settings.get("trustProxy"));
+    const reqHost = typeof req.headers.host === "string" ? req.headers.host : "localhost:5001";
+    const reqProto = req.protocol === "https" ? "https" : "http";
+
+    const forwardedProto = trustProxy && typeof req.headers["x-forwarded-proto"] === "string"
+        ? req.headers["x-forwarded-proto"]
+        : undefined;
+    const forwardedHost = trustProxy && typeof req.headers["x-forwarded-host"] === "string"
+        ? req.headers["x-forwarded-host"]
+        : undefined;
+
+    const proto = sanitizeProto(forwardedProto, reqProto);
+    const host = sanitizeHost(forwardedHost, reqHost);
     return `${proto}://${host}`;
 }
 
@@ -92,7 +115,7 @@ export function requireOAuthBearer(requiredScopes: ApiScope[] = []) {
             return;
         }
 
-        const baseUrl = resolvePublicBaseUrl(req, settings);
+        const baseUrl = await resolvePublicBaseUrl(req, settings);
         const metadataSuffix = req.path.startsWith("/mcp")
             ? "/mcp"
             : req.path.startsWith("/api/v1")
@@ -222,7 +245,7 @@ export class OAuthRouter extends Router {
         // RFC 9728 Protected Resource Metadata (root and path-scoped variants)
         const makeProtectedResourceHandler = (resourcePath: string) => async (req: Request, res: Response) => {
             const settings = await getApiMcpSettings();
-            const baseUrl = resolvePublicBaseUrl(req, settings);
+            const baseUrl = await resolvePublicBaseUrl(req, settings);
             res.json({
                 resource: `${baseUrl}${resourcePath}`,
                 authorization_servers: [ baseUrl ],
@@ -239,7 +262,7 @@ export class OAuthRouter extends Router {
         // RFC 8414 Authorization Server Metadata
         router.get("/.well-known/oauth-authorization-server", requireApiEnabled, async (req, res) => {
             const settings = await getApiMcpSettings();
-            const baseUrl = resolvePublicBaseUrl(req, settings);
+            const baseUrl = await resolvePublicBaseUrl(req, settings);
             res.json({
                 issuer: baseUrl,
                 authorization_endpoint: `${baseUrl}/oauth/authorize`,
@@ -356,6 +379,31 @@ export class OAuthRouter extends Router {
         // Consent approval/denial endpoint (authenticated with the user's Arbour UI JWT)
         router.post("/oauth/authorize/decision", requireApiEnabled, jsonParser, async (req, res) => {
             try {
+                // When disableAuth is active, block cross-site requests from silently minting OAuth tokens.
+                if (await Settings.get("disableAuth")) {
+                    const secFetchSite = req.headers["sec-fetch-site"];
+                    if (typeof secFetchSite === "string" && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+                        res.status(403).json({
+                            ok: false,
+                            error: "forbidden",
+                            error_description: "Cross-site authorization decisions are not allowed.",
+                        });
+                        return;
+                    }
+                    const origin = req.headers.origin;
+                    if (typeof origin === "string") {
+                        const expectedOrigin = new URL(await resolvePublicBaseUrl(req, await getApiMcpSettings())).origin;
+                        if (origin !== expectedOrigin) {
+                            res.status(403).json({
+                                ok: false,
+                                error: "forbidden",
+                                error_description: "Origin mismatch on authorization decision.",
+                            });
+                            return;
+                        }
+                    }
+                }
+
                 const user = await verifyArbourUserJwt(server, req.headers.authorization);
                 if (!user) {
                     res.status(401).json({
