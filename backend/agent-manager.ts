@@ -40,6 +40,11 @@ export class AgentManager {
                 return;
             }
 
+            if (obj.protocol !== "http:" && obj.protocol !== "https:") {
+                reject(new Error("Arbour URL must use http:// or https://"));
+                return;
+            }
+
             let endpoint = obj.host;
 
             if (!endpoint) {

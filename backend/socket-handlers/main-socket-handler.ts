@@ -5,8 +5,8 @@ import type { ArbourServer } from "../arbour-server";
 import { log } from "../log";
 import { getDb } from "../db/index";
 import { user as userTable } from "../db/schema";
-import { eq, and } from "drizzle-orm";
-import { loginRateLimiter } from "../rate-limiter";
+import { eq, and, or, isNull, ne } from "drizzle-orm";
+import { loginRateLimiter, twoFaRateLimiter } from "../rate-limiter";
 import { generatePasswordHash, needRehashPassword, shake256, SHAKE256_LENGTH, verifyPassword } from "../password-hash";
 import { User } from "../models/user";
 import type {
@@ -88,13 +88,8 @@ export class MainSocketHandler extends SocketHandler {
 
             log.info("auth", `Login by token. IP=${clientIP}`);
 
-            if (!await loginRateLimiter.pass(callback)) {
-                log.info("auth", `Too many failed token login requests. IP=${clientIP}`);
-                return;
-            }
-
             try {
-                const decoded = jwt.verify(token, server.jwtSecret) as JWTDecoded;
+                const decoded = jwt.verify(token, server.jwtSecret, { algorithms: [ "HS256" ] }) as JWTDecoded;
 
                 log.info("auth", "Username from JWT: " + decoded.username);
 
@@ -131,6 +126,7 @@ export class MainSocketHandler extends SocketHandler {
                     }, callback);
                 }
             } catch (error) {
+                await loginRateLimiter.removeTokens(1);
                 if (!(error instanceof Error)) {
                     console.error("Unknown error:", error);
                     return;
@@ -188,33 +184,45 @@ export class MainSocketHandler extends SocketHandler {
                         tokenRequired: true,
                     });
                 } else {
+                    if (!await twoFaRateLimiter.pass(callback)) {
+                        log.info("auth", `Too many 2FA attempts for user ${data.username}. IP=${clientIP}`);
+                        return;
+                    }
+
                     const verify = verifyTotp(data.token, user.twofa_secret);
 
-                    if (user.twofa_last_token !== data.token && verify) {
-                        server.afterLogin(socket, user);
-
-                        getDb()
+                    if (verify) {
+                        // Atomically claim this OTP code so concurrent logins cannot replay the same code
+                        const claimed = getDb()
                             .update(userTable)
                             .set({ twofa_last_token: data.token })
-                            .where(eq(userTable.id, socket.userID))
-                            .run();
+                            .where(and(
+                                eq(userTable.id, user.id),
+                                or(isNull(userTable.twofa_last_token), ne(userTable.twofa_last_token, data.token))
+                            ))
+                            .returning({ id: userTable.id })
+                            .all();
 
-                        log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+                        if (claimed.length > 0) {
+                            await server.afterLogin(socket, user);
 
-                        callback({
-                            ok: true,
-                            token: User.createJWT(user, server.jwtSecret),
-                        });
-                    } else {
+                            log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
 
-                        log.warn("auth", `Invalid token provided for user ${data.username}. IP=${clientIP}`);
-
-                        callback({
-                            ok: false,
-                            msg: "authInvalidToken",
-                            msgi18n: true,
-                        });
+                            callback({
+                                ok: true,
+                                token: User.createJWT(user, server.jwtSecret),
+                            });
+                            return;
+                        }
                     }
+
+                    log.warn("auth", `Invalid token provided for user ${data.username}. IP=${clientIP}`);
+
+                    callback({
+                        ok: false,
+                        msg: "authInvalidToken",
+                        msgi18n: true,
+                    });
                 }
             } else {
 

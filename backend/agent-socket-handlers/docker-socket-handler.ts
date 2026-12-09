@@ -4,7 +4,7 @@ import type { ArbourSocket } from "../util-server";
 import { callbackError, callbackResult, checkLogin, ValidationError } from "../util-server";
 import { Stack } from "../stack";
 import type { AgentSocket } from "../../common/agent-socket";
-import { EXITED, RUNNING } from "../../common/util-common";
+import { acceptedComposeFileNames, EXITED, RUNNING } from "../../common/util-common";
 import { promises as fsAsync } from "fs";
 import path from "path";
 import { logServiceEvent, getServiceEvents } from "../service-event-logger";
@@ -634,14 +634,24 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 const configFilePath = configFiles[0];
 
                 const sourceDir = path.dirname(configFilePath);
-                const composeFileName = path.basename(configFilePath);
+                const rawFileName = path.basename(configFilePath);
+                const composeFileName = acceptedComposeFileNames.includes(rawFileName)
+                    ? rawFileName
+                    : "compose.yaml";
 
+                const composeStat = await fsAsync.lstat(configFilePath);
+                if (!composeStat.isFile() || composeStat.isSymbolicLink()) {
+                    throw new ValidationError("Compose file must be a regular file (symlinks are not supported)");
+                }
                 const composeYAML = await fsAsync.readFile(configFilePath, "utf-8");
 
                 let composeENV = "";
                 const envPath = path.join(sourceDir, ".env");
                 try {
-                    composeENV = await fsAsync.readFile(envPath, "utf-8");
+                    const envStat = await fsAsync.lstat(envPath);
+                    if (envStat.isFile() && !envStat.isSymbolicLink()) {
+                        composeENV = await fsAsync.readFile(envPath, "utf-8");
+                    }
                 } catch {
                     // no .env — that's fine
                 }
@@ -654,7 +664,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 await fsAsync.mkdir(destDir, { recursive: true });
                 await fsAsync.writeFile(path.join(destDir, composeFileName), composeYAML);
                 if (composeENV.trim()) {
-                    await fsAsync.writeFile(path.join(destDir, ".env"), composeENV);
+                    await fsAsync.writeFile(path.join(destDir, ".env"), composeENV, { mode: 0o600 });
                 }
 
                 server.sendStackList();

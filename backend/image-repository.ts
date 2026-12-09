@@ -1,5 +1,6 @@
 import { log } from "./log";
 import { exec } from "./spawn";
+import { assertSafeDockerArg } from "./util-server";
 
 export class ImageRepository {
 
@@ -66,8 +67,10 @@ export class ImageRepository {
 
     async updateLocal(stack: string, service: string, image: string, localImageId = ""): Promise<ImageInfo> {
         let imageInfo = this.getImageInfo(stack, service, image);
+        const inspectTarget = localImageId || image;
+        assertSafeDockerArg(inspectTarget, "image");
 
-        const resLocal = await exec("docker", [ "inspect", "--format", "json", localImageId || image ]);
+        const resLocal = await exec("docker", [ "inspect", "--format", "json", inspectTarget ]);
 
         let localId = "";
         let version = "";

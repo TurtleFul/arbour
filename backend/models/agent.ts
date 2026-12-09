@@ -37,7 +37,11 @@ export class Agent {
 
     get endpoint(): string {
         if (this.url) {
-            return new URL(this.url).host;
+            try {
+                return new URL(this.url).host;
+            } catch {
+                return "";
+            }
         }
         return "";
     }

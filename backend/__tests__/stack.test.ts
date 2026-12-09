@@ -518,4 +518,47 @@ describe("Stack.withStackLock & autoUpdateService safety", () => {
                 force: true });
         }
     });
+
+    test("save(false) rejects symlinked stack directories", async () => {
+        if (process.platform === "win32") {
+            return;
+        }
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        const stacksDir = path.join(tmpDir, "stacks");
+        const outsideDir = path.join(tmpDir, "outside");
+        fs.mkdirSync(stacksDir);
+        fs.mkdirSync(outsideDir);
+        fs.symlinkSync(outsideDir, path.join(stacksDir, "linked"));
+
+        try {
+            const stack = new Stack(mockServer(stacksDir), "linked", "services:\n  web:\n    image: nginx\n", "");
+            await expect(stack.save(false)).rejects.toBeInstanceOf(ValidationError);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+
+    test("deleteHeadless rejects unmanaged stacks", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        try {
+            const stack = new Stack(mockServer(tmpDir), "external-stack");
+            await expect(stack.deleteHeadless()).rejects.toBeInstanceOf(ValidationError);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+
+    test("joinContainerTerminal rejects non-allowlisted binaries", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        try {
+            const stack = new Stack(mockServer(tmpDir), "myapp");
+            const fakeSocket = { endpoint: "" } as never;
+            await expect(stack.joinContainerTerminal(fakeSocket, "web", "rm")).rejects.toBeInstanceOf(ValidationError);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
 });
