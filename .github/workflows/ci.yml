@@ -244,26 +244,43 @@ jobs:
       - name: Generate release notes
         run: |
           tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
           prev="$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || true)"
-          if [ -n "$prev" ]; then
-            range="${prev}..${tag}"
+
+          changelog_section="$(awk -v ver="## [${version}]" '
+            index($0, ver) == 1 { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md | sed '/./,$!d')"
+
+          if [ -n "$changelog_section" ]; then
+            {
+              printf '%s\n\n' "$changelog_section"
+              if [ -n "$prev" ]; then
+                printf '**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$prev" "$tag"
+              fi
+            } > release-notes.md
           else
-            range="$tag"
-          fi
-
-          commits="$(git log --no-merges --pretty='- %s (%h)' "$range")"
-          feats="$(printf '%s\n' "$commits" | grep -E '^- feat(\(|:|!)' || true)"
-          fixes="$(printf '%s\n' "$commits" | grep -E '^- fix(\(|:|!|es )' || true)"
-          other="$(printf '%s\n' "$commits" | grep -vE '^- (feat|fix)(\(|:|!|es )' | grep -v '^- chore: release' || true)"
-
-          {
-            if [ -n "$feats" ]; then printf '## Features\n%s\n\n' "$feats"; fi
-            if [ -n "$fixes" ]; then printf '## Fixes\n%s\n\n' "$fixes"; fi
-            if [ -n "$other" ]; then printf '## Other changes\n%s\n\n' "$other"; fi
             if [ -n "$prev" ]; then
-              printf '**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$prev" "$tag"
+              range="${prev}..${tag}"
+            else
+              range="$tag"
             fi
-          } > release-notes.md
+
+            commits="$(git log --no-merges --pretty='- %s (%h)' "$range")"
+            feats="$(printf '%s\n' "$commits" | grep -E '^- feat(\(|:|!)' || true)"
+            fixes="$(printf '%s\n' "$commits" | grep -E '^- fix(\(|:|!|es )' || true)"
+            other="$(printf '%s\n' "$commits" | grep -vE '^- (feat|fix)(\(|:|!|es )' | grep -v '^- chore: release' || true)"
+
+            {
+              if [ -n "$feats" ]; then printf '## Features\n%s\n\n' "$feats"; fi
+              if [ -n "$fixes" ]; then printf '## Fixes\n%s\n\n' "$fixes"; fi
+              if [ -n "$other" ]; then printf '## Other changes\n%s\n\n' "$other"; fi
+              if [ -n "$prev" ]; then
+                printf '**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$prev" "$tag"
+              fi
+            } > release-notes.md
+          fi
 
       - name: Create release
         run: gh release create "${{ github.ref_name }}" --notes-file release-notes.md --verify-tag
