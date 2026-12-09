@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "../db/index";
-import { oauthAuthCode, oauthClient, oauthGrant, oauthToken } from "../db/schema";
+import { oauthAuthCode, oauthClient, oauthGrant, oauthToken, user as userTable } from "../db/schema";
 import { Settings } from "../settings";
 import {
     API_SCOPES,
@@ -397,6 +397,15 @@ export async function refreshAccessToken(params: {
         throw new OAuthError("invalid_grant", "Refresh token has expired");
     }
 
+    const owner = db
+        .select({ active: userTable.active })
+        .from(userTable)
+        .where(eq(userTable.id, grant.userId))
+        .get();
+    if (!owner || !owner.active) {
+        throw new OAuthError("invalid_grant", "User account is inactive");
+    }
+
     const settings = await getApiMcpSettings();
     const rawScopes: ApiScope[] = JSON.parse(row.scopes);
     const effectiveScopes = intersectAllowedScopes(rawScopes, settings.apiAllowedScopes);
@@ -407,12 +416,29 @@ export async function refreshAccessToken(params: {
     const newAccessToken = generateOpaqueToken("arbour_at");
     const newRefreshToken = generateOpaqueToken("arbour_rt");
 
+    let rotated = false;
     db.transaction((tx) => {
-        // Rotate old refresh token
-        tx.update(oauthToken)
+        // Atomically rotate old refresh token — if another concurrent request already
+        // rotated it while we awaited settings, treat it as token reuse and revoke the family.
+        const updated = tx.update(oauthToken)
             .set({ revokedAt: now })
-            .where(eq(oauthToken.tokenHash, tokenHash))
-            .run();
+            .where(and(eq(oauthToken.tokenHash, tokenHash), isNull(oauthToken.revokedAt)))
+            .returning({ tokenHash: oauthToken.tokenHash })
+            .all();
+
+        if (updated.length === 0) {
+            tx.update(oauthToken)
+                .set({ revokedAt: now })
+                .where(eq(oauthToken.familyId, row.familyId))
+                .run();
+            tx.update(oauthGrant)
+                .set({ revokedAt: now })
+                .where(eq(oauthGrant.id, grant.id))
+                .run();
+            return;
+        }
+
+        rotated = true;
 
         tx.update(oauthGrant)
             .set({ lastUsedAt: now })
@@ -440,6 +466,10 @@ export async function refreshAccessToken(params: {
             },
         ]).run();
     });
+
+    if (!rotated) {
+        throw new OAuthError("invalid_grant", "Refresh token reuse detected; grant revoked");
+    }
 
     return {
         access_token: newAccessToken,
@@ -470,14 +500,16 @@ export async function verifyAccessToken(rawToken: string): Promise<VerifiedAcces
             grantRevokedAt: oauthGrant.revokedAt,
             lastUsedAt: oauthGrant.lastUsedAt,
             clientName: oauthClient.clientName,
+            userActive: userTable.active,
         })
         .from(oauthToken)
         .innerJoin(oauthGrant, eq(oauthToken.grantId, oauthGrant.id))
         .innerJoin(oauthClient, eq(oauthGrant.clientId, oauthClient.clientId))
+        .innerJoin(userTable, eq(oauthGrant.userId, userTable.id))
         .where(eq(oauthToken.tokenHash, tokenHash))
         .get();
 
-    if (!row) {
+    if (!row || !row.userActive) {
         return null;
     }
     if (row.tokenType !== "access" || row.tokenRevokedAt !== null || row.grantRevokedAt !== null) {

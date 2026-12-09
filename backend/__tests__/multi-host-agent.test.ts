@@ -107,5 +107,9 @@ describe("Multi-host agent proxying integration", () => {
         // Remove agent
         const removeRes = await client.emitAck<BasicRes>("removeAgent", agent.baseUrl);
         expect(removeRes.ok).toBe(true);
+
+        // Proxying to an unknown/offline endpoint invokes the ack callback with ok:false instead of hanging
+        const offlineRes = await client.emitAgentAck<BasicRes>("nonexistent-host:9999", "getStack", "any");
+        expect(offlineRes.ok).toBe(false);
     });
 });

@@ -66,7 +66,8 @@ export class HostConnectionPool {
             const existing = this.entries.get(endpoint);
             if (!existing) {
                 // Lazily initiate connection so status converges to online
-                this.connectEntry(remote);
+                const created = this.connectEntry(remote);
+                created.readyPromise?.catch(() => {});
             }
             const entry = this.entries.get(endpoint);
             hosts.push({
@@ -131,83 +132,92 @@ export class HostConnectionPool {
             readyPromise: null,
         };
 
-        const createReadyPromise = () => new Promise<void>((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                reject(new Error(`Timed out connecting to host '${endpoint}'`));
-            }, 10_000);
+        let loginInFlight = false;
+        let readyResolve: (() => void) | null = null;
+        let readyReject: ((err: Error) => void) | null = null;
+        let readyTimeout: ReturnType<typeof setTimeout> | null = null;
 
-            const onLoginSuccess = () => {
-                clearTimeout(timeout);
-                resolve();
-            };
-
-            const onLoginFailure = (err: Error) => {
-                clearTimeout(timeout);
-                reject(err);
-            };
-
-            const attemptLogin = () => {
-                client.emit("login", {
-                    username: agent.username,
-                    password: agent.password,
-                }, (res: LooseObject) => {
-                    if (res?.ok) {
-                        entry.loggedIn = true;
-                        entry.status = "online";
-                        log.info("host-pool", `Connected and authenticated to host '${endpoint}'`);
-                        onLoginSuccess();
-                    } else {
-                        entry.loggedIn = false;
-                        entry.status = "offline";
-                        log.error("host-pool", `Failed to authenticate to host '${endpoint}': ${res?.msg}`);
-                        onLoginFailure(new Error(`Authentication failed for host '${endpoint}': ${res?.msg ?? "unknown error"}`));
-                    }
-                });
-            };
-
-            if (client.connected) {
-                attemptLogin();
+        const settleReady = (err?: Error) => {
+            if (readyTimeout) {
+                clearTimeout(readyTimeout);
+                readyTimeout = null;
+            }
+            const res = readyResolve;
+            const rej = readyReject;
+            readyResolve = null;
+            readyReject = null;
+            if (err) {
+                rej?.(err);
             } else {
-                client.once("connect", attemptLogin);
-                client.once("connect_error", (err) => {
+                res?.();
+            }
+        };
+
+        const ensureReadyPromise = () => {
+            if (!entry.readyPromise) {
+                entry.readyPromise = new Promise<void>((resolve, reject) => {
+                    readyResolve = resolve;
+                    readyReject = reject;
+                    readyTimeout = setTimeout(() => {
+                        settleReady(new Error(`Timed out connecting to host '${endpoint}'`));
+                    }, 10_000);
+                    readyTimeout.unref?.();
+                }).catch((err: Error) => {
+                    entry.readyPromise = null;
+                    log.warn("host-pool", err.message);
+                    throw err;
+                });
+            }
+            return entry.readyPromise;
+        };
+
+        const attemptLogin = () => {
+            if (entry.loggedIn || loginInFlight) {
+                return;
+            }
+            loginInFlight = true;
+            client.emit("login", {
+                username: agent.username,
+                password: agent.password,
+            }, (res: LooseObject) => {
+                loginInFlight = false;
+                if (res?.ok) {
+                    entry.loggedIn = true;
+                    entry.status = "online";
+                    log.info("host-pool", `Connected and authenticated to host '${endpoint}'`);
+                    settleReady();
+                } else {
                     entry.loggedIn = false;
                     entry.status = "offline";
-                    onLoginFailure(new Error(`Unable to connect to host '${endpoint}': ${err.message}`));
-                });
-            }
-        });
+                    log.error("host-pool", `Failed to authenticate to host '${endpoint}': ${res?.msg}`);
+                    settleReady(new Error(`Authentication failed for host '${endpoint}': ${res?.msg ?? "unknown error"}`));
+                }
+            });
+        };
 
         client.on("connect", () => {
-            if (!entry.loggedIn) {
-                client.emit("login", {
-                    username: agent.username,
-                    password: agent.password,
-                }, (res: LooseObject) => {
-                    if (res?.ok) {
-                        entry.loggedIn = true;
-                        entry.status = "online";
-                    } else {
-                        entry.loggedIn = false;
-                        entry.status = "offline";
-                    }
-                });
-            }
+            attemptLogin();
         });
 
         client.on("disconnect", () => {
+            loginInFlight = false;
             entry.loggedIn = false;
             entry.status = "offline";
+            entry.readyPromise = null;
+            settleReady(new Error(`Disconnected from host '${endpoint}'`));
         });
 
-        client.on("connect_error", () => {
+        client.on("connect_error", (err) => {
+            loginInFlight = false;
             entry.loggedIn = false;
             entry.status = "offline";
+            settleReady(new Error(`Unable to connect to host '${endpoint}': ${err.message}`));
         });
 
-        entry.readyPromise = createReadyPromise().catch((err) => {
-            log.warn("host-pool", err.message);
-            throw err;
-        });
+        ensureReadyPromise();
+        if (client.connected) {
+            attemptLogin();
+        }
 
         this.entries.set(endpoint, entry);
         return entry;
@@ -266,12 +276,38 @@ export class HostConnectionPool {
         const entry = await this.ensureConnected(endpoint);
 
         return await new Promise<T>((resolve, reject) => {
+            let settled = false;
+
+            const cleanup = () => {
+                clearTimeout(timer);
+                entry.client.off("disconnect", onDisconnect);
+            };
+
+            const onDisconnect = () => {
+                if (!settled) {
+                    settled = true;
+                    cleanup();
+                    reject(new Error(`Host '${endpoint}' disconnected during '${eventName}'`));
+                }
+            };
+
             const timer = setTimeout(() => {
-                reject(new Error(`Host '${endpoint}' timed out on '${eventName}'`));
+                if (!settled) {
+                    settled = true;
+                    cleanup();
+                    reject(new Error(`Host '${endpoint}' timed out on '${eventName}'`));
+                }
             }, timeoutMs);
+            timer.unref?.();
+
+            entry.client.once("disconnect", onDisconnect);
 
             entry.client.emit("agent", endpoint, eventName, ...args, (res: T) => {
-                clearTimeout(timer);
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                cleanup();
                 if (!res || res.ok === false) {
                     reject(new Error(String(res?.msg ?? `Remote host error on '${eventName}'`)));
                     return;
