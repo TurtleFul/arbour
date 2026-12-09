@@ -48,6 +48,9 @@ export class User {
         return jwt.sign({
             username: user.username,
             h: shake256(user.password, SHAKE256_LENGTH),
-        }, jwtSecret);
+        }, jwtSecret, {
+            algorithm: "HS256",
+            expiresIn: "30d",
+        });
     }
 }

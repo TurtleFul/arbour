@@ -322,6 +322,7 @@ export class Stack {
                 if (!await fileExists(dir)) {
                     throw new ValidationError("Stack not found");
                 }
+                await this.assertNotSymlinkEscape();
             }
 
             try {
@@ -388,8 +389,24 @@ export class Stack {
         });
     }
 
+    private async assertNotSymlinkEscape(): Promise<void> {
+        const stat = await fsAsync.lstat(this.path);
+        if (stat.isSymbolicLink()) {
+            throw new ValidationError("Stack directory cannot be a symbolic link");
+        }
+        const realBase = await fsAsync.realpath(this.server.stacksDir);
+        const realDir = await fsAsync.realpath(this.path);
+        if (!realDir.startsWith(realBase + path.sep)) {
+            throw new ValidationError("Stack path resolves outside stacks directory");
+        }
+    }
+
     async delete(socket: ArbourSocket) : Promise<number> {
         Stack.assertValidStackName(this.name, this.server.stacksDir);
+        if (!this.isManagedByArbour) {
+            throw new ValidationError("Cannot delete a stack not managed by Arbour");
+        }
+        await this.assertNotSymlinkEscape();
         return await Stack.withStackLock(this.name, async () => {
             const terminalName = getComposeTerminalName(socket.endpoint, this.name);
             let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down", "--remove-orphans" ], this.path);
@@ -969,9 +986,28 @@ export class Stack {
         terminal.start();
     }
 
+    private static readonly ALLOWED_SHELLS = new Set([
+        "sh",
+        "bash",
+        "ash",
+        "zsh",
+        "dash",
+        "fish",
+        "/bin/sh",
+        "/bin/bash",
+        "/bin/ash",
+        "/bin/zsh",
+        "/bin/dash",
+        "/usr/bin/bash",
+        "/usr/bin/zsh",
+        "/usr/bin/fish",
+    ]);
+
     async joinContainerTerminal(socket: ArbourSocket, serviceName: string, shell : string = "sh", index: number = 0) {
         assertSafeDockerArg(serviceName, "serviceName");
-        assertSafeDockerArg(shell, "shell");
+        if (!Stack.ALLOWED_SHELLS.has(shell)) {
+            throw new ValidationError(`Unsupported shell: ${shell}`);
+        }
         const terminalName = getContainerTerminalName(socket.endpoint, this.name, serviceName, shell, index);
         let terminal = Terminal.getTerminal(terminalName);
 
@@ -1036,6 +1072,12 @@ export class Stack {
 
     async deleteHeadless(options?: { forceCleanup?: boolean }): Promise<HeadlessExecResult> {
         Stack.assertValidStackName(this.name, this.server.stacksDir);
+        if (!options?.forceCleanup && !this.isManagedByArbour) {
+            throw new ValidationError("Cannot delete a stack not managed by Arbour");
+        }
+        if (await fileExists(this.path)) {
+            await this.assertNotSymlinkEscape();
+        }
         return await Stack.withStackLock(this.name, async () => {
             let res: HeadlessExecResult = {
                 exitCode: 0,
