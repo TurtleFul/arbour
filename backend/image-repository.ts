@@ -19,7 +19,11 @@ export class ImageRepository {
         }
 
         if (!!imageInfo.localDigest && !image.startsWith("sha256:")) {
-            const resRemote = await exec("skopeo", [ "inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image ]);
+            const resRemote = await exec(
+                "skopeo",
+                [ "inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image ],
+                { timeoutMs: 30_000 }
+            );
             if (resRemote.exitCode !== 0) {
                 throw new Error(resRemote.stderr.trim() || `skopeo inspect failed with exit code ${resRemote.exitCode}`);
             }
