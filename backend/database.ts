@@ -1,5 +1,6 @@
 import { log } from "./log";
 import { initDb, closeDb, getDb } from "./db/index";
+import crypto from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { sleep } from "../common/util-common";
@@ -45,22 +46,26 @@ export class Database {
 
     private static readOrCreateConfig(dataDir: string): DBConfig {
         const configPath = path.join(dataDir, "db-config.json");
+        let raw: string;
         try {
-            const raw = fs.readFileSync(configPath).toString("utf-8");
-            const parsed = JSON.parse(raw);
-            if (typeof parsed !== "object" || typeof parsed.type !== "string") {
-                throw new Error("Invalid db-config.json");
-            }
-            return parsed as DBConfig;
+            raw = fs.readFileSync(configPath, "utf-8");
         } catch (err) {
-            if (err instanceof Error) {
-                log.warn("db", err.message);
+            if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+                throw err;
             }
             const config: DBConfig = { type: "sqlite" };
             fs.mkdirSync(dataDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify(config, null, 4));
+            const tmpPath = path.join(dataDir, `.db-config.json.${crypto.randomBytes(6).toString("hex")}.tmp`);
+            fs.writeFileSync(tmpPath, JSON.stringify(config, null, 4), "utf-8");
+            fs.renameSync(tmpPath, configPath);
             return config;
         }
+
+        const parsed = JSON.parse(raw);
+        if (typeof parsed !== "object" || parsed === null || typeof parsed.type !== "string") {
+            throw new Error("Invalid db-config.json");
+        }
+        return parsed as DBConfig;
     }
 
     /**

@@ -1,4 +1,5 @@
 import type { ArbourServer } from "./arbour-server";
+import crypto from "node:crypto";
 import fs, { promises as fsAsync } from "fs";
 import { log } from "./log";
 import yaml from "yaml";
@@ -314,13 +315,35 @@ export class Stack {
     }
 
     private async saveFiles(yamlPath: string, envPath: string) {
-        // Write or overwrite the compose.yaml
-        await fsAsync.writeFile(yamlPath, this.composeYAML);
+        // Atomically write compose.yaml
+        await Stack.atomicWriteFile(yamlPath, this.composeYAML);
 
-        // Write or overwrite the .env
-        // If .env is not existing and the composeENV is empty, we don't need to write it
+        // Atomically write .env with 0600 permissions so secrets are not world-readable.
+        // If .env does not exist and composeENV is empty, we don't need to create it.
         if (await fileExists(envPath) || this.composeENV.trim() !== "") {
-            await fsAsync.writeFile(envPath, this.composeENV);
+            await Stack.atomicWriteFile(envPath, this.composeENV, 0o600);
+        }
+    }
+
+    private static async atomicWriteFile(filePath: string, content: string, mode?: number): Promise<void> {
+        const dir = path.dirname(filePath);
+        const base = path.basename(filePath);
+        const tmpPath = path.join(dir, `.${base}.${crypto.randomBytes(6).toString("hex")}.tmp`);
+        const fh = await fsAsync.open(tmpPath, "w", mode);
+        try {
+            await fh.writeFile(content, "utf-8");
+            await fh.sync();
+        } finally {
+            await fh.close();
+        }
+        try {
+            if (mode !== undefined) {
+                await fsAsync.chmod(tmpPath, mode);
+            }
+            await fsAsync.rename(tmpPath, filePath);
+        } catch (err) {
+            await fsAsync.rm(tmpPath, { force: true }).catch(() => {});
+            throw err;
         }
     }
 
@@ -946,9 +969,22 @@ export class Stack {
         return await this.runComposeHeadless([ "up", "-d", "--remove-orphans" ], "deploy", 180_000);
     }
 
-    async deleteHeadless(): Promise<HeadlessExecResult> {
+    async deleteHeadless(options?: { forceCleanup?: boolean }): Promise<HeadlessExecResult> {
         Stack.assertValidStackName(this.name, this.server.stacksDir);
-        const res = await this.runComposeHeadless([ "down", "--remove-orphans" ], "delete", 120_000);
+        let res: HeadlessExecResult = {
+            exitCode: 0,
+            stdout: "",
+            stderr: "",
+            durationMs: 0,
+        };
+        try {
+            res = await this.runComposeHeadless([ "down", "--remove-orphans" ], "delete", 120_000);
+        } catch (err) {
+            if (!options?.forceCleanup) {
+                throw err;
+            }
+            log.warn("stack", `Best-effort compose down failed during cleanup of '${this.name}': ${err}`);
+        }
         await fsAsync.rm(this.path, {
             recursive: true,
             force: true,
