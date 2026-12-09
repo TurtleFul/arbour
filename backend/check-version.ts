@@ -16,10 +16,12 @@ class CheckVersion {
     version = packageJSON.version;
     latestVersion? : string;
     interval? : NodeJS.Timeout;
+    private stopped = false;
 
     async startInterval() {
+        this.stopped = false;
         const check = async () => {
-            if (await Settings.get("checkUpdate") === false) {
+            if (this.stopped || await Settings.get("checkUpdate") === false) {
                 return;
             }
 
@@ -28,6 +30,7 @@ class CheckVersion {
             try {
                 const res = await fetch(RELEASES_URL, {
                     headers: { "Accept": "application/vnd.github+json" },
+                    signal: AbortSignal.timeout(10_000),
                 });
 
                 if (!res.ok) {
@@ -61,10 +64,14 @@ class CheckVersion {
         };
 
         await check();
-        this.interval = setInterval(check, UPDATE_CHECKER_INTERVAL_MS);
+        if (!this.stopped) {
+            this.interval = setInterval(check, UPDATE_CHECKER_INTERVAL_MS);
+            this.interval.unref?.();
+        }
     }
 
     stopInterval() {
+        this.stopped = true;
         if (this.interval) {
             clearInterval(this.interval);
             this.interval = undefined;

@@ -283,7 +283,7 @@ export class ArbourServer {
             arbourSocket.instanceManager = new AgentManager(arbourSocket);
             arbourSocket.emitAgent = (event : string, ...args : unknown[]) => {
                 let obj = args[0];
-                if (typeof(obj) === "object") {
+                if (obj !== null && typeof(obj) === "object") {
                     let obj2 = obj as LooseObject;
                     obj2.endpoint = arbourSocket.endpoint;
                 }
@@ -837,6 +837,7 @@ export class ArbourServer {
         this.autoUpdateManager.stopAll();
         this.hostPool.disconnectAll();
         Terminal.closeAll();
+        this.io?.disconnectSockets(true);
 
         await Database.close();
         Settings.stopCacheCleaner();
