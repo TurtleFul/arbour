@@ -9,7 +9,6 @@ import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } 
 import { tags } from "@lezer/highlight";
 import { yaml } from "@codemirror/lang-yaml";
 import { json } from "@codemirror/lang-json";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { themeStore } from "#lib/stores/theme.svelte";
 
 let {
@@ -43,32 +42,32 @@ const arbourHighlight = HighlightStyle.define([
     { tag: tags.tagName,
         color: "var(--arbour-primary)" },
     { tag: tags.string,
-        color: "var(--arbour-warning)" },
+        color: "var(--arbour-code-string, var(--arbour-warning))" },
     { tag: tags.number,
-        color: "var(--arbour-danger)" },
+        color: "var(--arbour-code-number, var(--arbour-danger))" },
     { tag: tags.propertyName,
-        color: "var(--arbour-info)" },
+        color: "var(--arbour-code-key, var(--arbour-info))" },
     { tag: tags.attributeName,
-        color: "var(--arbour-info)" },
+        color: "var(--arbour-code-key, var(--arbour-info))" },
     { tag: tags.labelName,
-        color: "var(--arbour-info)" },
+        color: "var(--arbour-code-key, var(--arbour-info))" },
     { tag: tags.typeName,
         color: "var(--arbour-maintenance)" },
     { tag: tags.variableName,
         color: "var(--arbour-text)" },
     { tag: tags.null,
-        color: "var(--arbour-text-muted)" },
+        color: "var(--arbour-code-muted, var(--arbour-text-muted))" },
     { tag: tags.comment,
-        color: "var(--arbour-text-muted)",
+        color: "var(--arbour-code-muted, var(--arbour-text-muted))",
         fontStyle: "italic" },
     { tag: tags.meta,
-        color: "var(--arbour-text-muted)" },
+        color: "var(--arbour-code-muted, var(--arbour-text-muted))" },
     { tag: tags.operator,
-        color: "var(--arbour-text-subtle)" },
+        color: "var(--arbour-code-muted, var(--arbour-text-subtle))" },
     { tag: tags.punctuation,
-        color: "var(--arbour-text-subtle)" },
+        color: "var(--arbour-code-muted, var(--arbour-text-subtle))" },
     { tag: tags.link,
-        color: "var(--arbour-info)",
+        color: "var(--arbour-code-key, var(--arbour-info))",
         textDecoration: "underline" },
 ]);
 
@@ -119,13 +118,8 @@ const editorTheme = EditorView.theme({
     },
 });
 
-// The "almost-one-dark" app theme isn't authentic One Dark in the UI, so the
-// editor uses the real Atom One Dark theme/highlight there. Other themes use the
-// CSS-var-driven theme so the editor tracks the active palette.
-function themeExtensions(theme: string) {
-    return theme === "almost-one-dark"
-        ? [ oneDark ]
-        : [ editorTheme, syntaxHighlighting(arbourHighlight) ];
+function themeExtensions(_theme: string) {
+    return [ editorTheme, syntaxHighlighting(arbourHighlight) ];
 }
 
 function getLangExtension(l: string) {

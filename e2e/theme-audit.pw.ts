@@ -16,38 +16,47 @@ const ROUTES = [
     {
         name: "home",
         path: "/",
+        readySelector: ".dashboard-home",
     },
     {
         name: "compose-new",
         path: "/compose",
+        readySelector: ".cm-content",
     },
     {
         name: "compose-selected",
         path: "/compose/sample-app",
+        readySelector: ".cm-content",
     },
     {
         name: "settings-general",
         path: "/settings/general",
+        readySelector: "#primaryHostname",
     },
     {
         name: "settings-appearance",
         path: "/settings/appearance",
+        readySelector: "#color-theme",
     },
     {
         name: "settings-security",
         path: "/settings/security",
+        readySelector: "form",
     },
     {
         name: "settings-api",
         path: "/settings/api",
+        readySelector: "#apiMcpEnabled",
     },
     {
         name: "settings-about",
         path: "/settings/about",
+        readySelector: ".shadow-box, main",
     },
     {
         name: "host-maintenance",
         path: "/agent",
+        readySelector: ".tabs .artefact-tab",
     },
 ] as const;
 
@@ -82,6 +91,9 @@ test.describe("Multi-theme UI contrast & layout audit", () => {
             for (const route of ROUTES) {
                 await page.goto(`${baseUrl}${route.path}`, { waitUntil: "domcontentloaded" });
                 await expect(page.locator("header").first()).toBeVisible({ timeout: 15_000 });
+                // Guard against silent logout (e.g. rate-limit kicking us to the Login page)
+                await expect(page.locator("#login-user")).not.toBeVisible();
+                await expect(page.locator(route.readySelector).first()).toBeVisible({ timeout: 15_000 });
                 await page.evaluate((t) => {
                     if (t === "arbour") {
                         delete document.documentElement.dataset.theme;

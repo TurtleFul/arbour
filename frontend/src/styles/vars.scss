@@ -172,6 +172,11 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
     --arbour-gradient: linear-gradient(135deg, #1d8a86 0%, #4a6d8c 100%);
     --arbour-gradient-active: linear-gradient(135deg, #4a6d8c 0%, #1d8a86 100%);
+
+    // Code editor syntax tokens (>= 4.5:1 on --arbour-bg-deep #ded5ba / active line #d4d0b6)
+    --arbour-code-key: #2b4e6e;
+    --arbour-code-string: #8a4414;
+    --arbour-code-muted: #4a4136;
 }
 
 // ─── Unicorn — Bright Light Pink ──────────────────────────────────────────────
@@ -216,6 +221,9 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
     --arbour-gradient: linear-gradient(135deg, #ec4899 0%, #a855f7 100%);
     --arbour-gradient-active: linear-gradient(135deg, #a855f7 0%, #ec4899 100%);
+
+    // Code editor syntax tokens (>= 4.5:1 on --arbour-bg-deep #ffe4f5)
+    --arbour-code-string: #8a4b00;
 }
 
 // ─── Almost One Dark (Atom One Dark inspired) ─────────────────────────────────
@@ -256,4 +264,10 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
     --arbour-gradient: linear-gradient(135deg, #61afef 0%, #c678dd 100%);
     --arbour-gradient-active: linear-gradient(135deg, #c678dd 0%, #61afef 100%);
+
+    // Code editor syntax tokens (Atom One Dark inspired, >= 4.5:1 on #1c1f24 / #282c34)
+    --arbour-code-key: #ff858e;
+    --arbour-code-string: #98c379;
+    --arbour-code-number: #e5c07b;
+    --arbour-code-muted: #9da5b4;
 }
