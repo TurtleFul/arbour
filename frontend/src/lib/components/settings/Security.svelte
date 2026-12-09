@@ -12,6 +12,7 @@ let password = $state({
     repeatNewPassword: "",
 });
 
+let disableAuthPassword = $state("");
 let invalidPassword = $state(false);
 let confirmDisableAuthOpen = $state(false);
 let twoFAOpen = $state(false);
@@ -33,24 +34,27 @@ function savePassword() {
 }
 
 function disableAuth() {
-    settingsStore.settings.disableAuth = true;
+    if (!disableAuthPassword.trim()) {
+        socketStore.toastError("Current password is required");
+        return;
+    }
+    const pwd = disableAuthPassword;
     settingsStore.save((res) => {
         if (res.ok) {
-            password.currentPassword = "";
+            disableAuthPassword = "";
             socketStore.username = null;
             socketStore.socketIO.token = "autoLogin";
         }
-    }, password.currentPassword);
+    }, pwd, { disableAuth: true });
 }
 
 function enableAuth() {
-    settingsStore.settings.disableAuth = false;
     settingsStore.save((res) => {
         if (res.ok) {
             socketStore.storage().removeItem("token");
             location.reload();
         }
-    });
+    }, undefined, { disableAuth: false });
 }
 </script>
 
@@ -126,7 +130,7 @@ function enableAuth() {
                     {$t("Enable Auth")}
                 </button>
             {:else}
-                <button class="btn btn-primary" onclick={() => (confirmDisableAuthOpen = true)}>
+                <button class="btn btn-danger" onclick={() => (confirmDisableAuthOpen = true)}>
                     {$t("Disable Auth")}
                 </button>
             {/if}
@@ -142,6 +146,7 @@ function enableAuth() {
     yesText={$t("I understand, please disable")}
     noText={$t("Leave")}
     onyes={disableAuth}
+    onno={() => (disableAuthPassword = "")}
 >
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     <p>{@html $t("disableauth.message1")}</p>
@@ -153,8 +158,9 @@ function enableAuth() {
         <input
             id="current-password2"
             class="form-control"
-            bind:value={password.currentPassword}
+            bind:value={disableAuthPassword}
             type="password"
+            autocomplete="current-password"
             required
         />
     </div>

@@ -30,11 +30,13 @@ class SettingsStore {
         });
     }
 
-    save(callback?: (res: SocketRes) => void, currentPassword?: string) {
+    save(callback?: (res: SocketRes) => void, currentPassword?: string, override?: Partial<Settings>) {
         if (!this.#validate()) {
             return;
         }
-        socketStore.getSocket().emit("setSettings", this.settings, currentPassword, (res: SocketRes) => {
+        const payload = override ? { ...this.settings,
+            ...override } : this.settings;
+        socketStore.getSocket().emit("setSettings", payload, currentPassword, (res: SocketRes) => {
             socketStore.toastRes(res);
             if (res.ok) {
                 this.load();

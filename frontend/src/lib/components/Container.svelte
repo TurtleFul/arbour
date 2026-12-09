@@ -36,6 +36,7 @@ let updateDialogData = $state({ pruneAfterUpdate: false,
     pruneAllAfterUpdate: false });
 let eventLogEntries = $state<ServiceEventEntry[]>([]);
 let eventLogLoading = $state(false);
+let eventLogError = $state(false);
 let showUpdateDialog = $state(false);
 let showEventLogDialog = $state(false);
 const inactive = $derived(Object.keys(service).length === 0);
@@ -100,10 +101,13 @@ function parsePort(port: string) {
 
 function fetchEventLog() {
     eventLogLoading = true;
+    eventLogError = false;
     socketStore.emitAgent(ctx.endpoint, "getServiceEventLog", ctx.stack.name, name, (res: { ok: boolean; events?: ServiceEventEntry[] }) => {
         eventLogLoading = false;
         if (res.ok) {
             eventLogEntries = res.events ?? [];
+        } else {
+            eventLogError = true;
         }
     });
 }
@@ -323,7 +327,7 @@ function updateChangelogLink(link: string) {
             <span class={[ "badge", bgStyle ]}>{status}</span>
             {#if started}
                 {#each composeService.get("ports", [], true) as port (port)}
-                    <a href={parsePort(port).url} target="_blank" class="port-link">
+                    <a href={parsePort(port).url} target="_blank" rel="noopener noreferrer" class="port-link">
                         <span class="badge bg-secondary">{parsePort(port).display}</span>
                     </a>
                 {/each}
@@ -489,6 +493,13 @@ function updateChangelogLink(link: string) {
             <div class="modal-body">
                 {#if eventLogLoading}
                     <!-- intentionally empty while loading; avoids spinner flash -->
+                {:else if eventLogError}
+                    <div class="empty-state" role="alert">
+                        <p class="text-danger mb-2">Failed to load event log.</p>
+                        <button type="button" class="btn btn-sm btn-normal" onclick={fetchEventLog}>
+                            <Icon name="arrows-rotate" /> Retry
+                        </button>
+                    </div>
                 {:else if eventLogEntries.length === 0}
                     <div class="empty-state">{$t("noEventsYet")}</div>
                 {:else}

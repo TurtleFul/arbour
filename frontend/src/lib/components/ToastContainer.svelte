@@ -42,7 +42,7 @@ import { fly } from "svelte/transition";
 
 .toast--success { background: var(--arbour-primary); color: var(--arbour-text-on-primary); }
 .toast--error   { background: var(--arbour-danger);  color: var(--arbour-text-on-danger); }
-.toast--info    { background: var(--arbour-info);    color: var(--arbour-text-on-primary); }
+.toast--info    { background: var(--arbour-info);    color: var(--arbour-text-on-info); }
 
 .toast__msg {
     flex: 1;

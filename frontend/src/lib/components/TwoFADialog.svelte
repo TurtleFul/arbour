@@ -13,6 +13,7 @@ let currentPassword = $state("");
 let processing = $state(false);
 let uri = $state<string | null>(null);
 let tokenValid = $state(false);
+let tokenError = $state(false);
 let twoFAStatus = $state<boolean | null>(null);
 let token = $state("");
 let showURI = $state(false);
@@ -39,8 +40,19 @@ onMount(() => {
     getStatus();
 });
 
+function resetState() {
+    currentPassword = "";
+    uri = null;
+    token = "";
+    tokenValid = false;
+    tokenError = false;
+    showURI = false;
+    qrDataUrl = "";
+}
+
 function close() {
     open = false;
+    resetState();
 }
 
 function getStatus() {
@@ -66,10 +78,13 @@ function prepare2FA() {
 }
 
 function verifyToken() {
+    tokenError = false;
     socketStore.getSocket().emit("verifyToken", token, currentPassword, (res: SocketRes) => {
         if (res.ok) {
-            tokenValid = res.valid as boolean;
+            tokenValid = Boolean(res.valid);
+            tokenError = !tokenValid;
         } else {
+            tokenValid = false;
             socketStore.toastRes(res);
         }
     });
@@ -108,7 +123,7 @@ function disable2FA() {
 
 <dialog
     {@attach modal(open)}
-    onclose={() => (open = false)}
+    onclose={close}
     onclick={(e) => {
         if (e.target === e.currentTarget) {
             close();
@@ -146,7 +161,9 @@ function disable2FA() {
                     <p class="text-break mt-2">{uri}</p>
                 {/if}
 
-                <div class="mt-3">
+                <form class="mt-3" onsubmit={(e) => {
+                    e.preventDefault(); verifyToken();
+                }}>
                     <label for="twofa-token" class="form-label">{$t("twoFAVerifyLabel")}</label>
                     <div class="input-group">
                         <input
@@ -156,43 +173,57 @@ function disable2FA() {
                             type="text"
                             maxlength="6"
                             autocomplete="one-time-code"
+                            oninput={() => {
+                                tokenError = false;
+                            }}
                         />
-                        <button type="button" class="btn btn-outline-primary" onclick={verifyToken}>
+                        <button type="submit" class="btn btn-outline-primary" disabled={processing}>
                             {$t("Verify Token")}
                         </button>
                     </div>
                     {#if tokenValid}
                         <p class="text-primary mt-2 mb-0">{$t("tokenValidSettingsMsg")}</p>
+                    {:else if tokenError}
+                        <p class="text-danger mt-2 mb-0" role="alert">Invalid verification token. Please try again.</p>
                     {/if}
-                </div>
+                </form>
             {:else}
-                <div>
-                    <label for="twofa-pass" class="form-label">{$t("Current Password")}</label>
-                    <input
-                        id="twofa-pass"
-                        class="form-control"
-                        bind:value={currentPassword}
-                        type="password"
-                        autocomplete="current-password"
-                    />
-                </div>
+                <form onsubmit={(e) => {
+                    e.preventDefault();
+                    if (twoFAStatus === false) {
+                        prepare2FA();
+                    } else if (twoFAStatus === true) {
+                        confirmDisableOpen = true;
+                    }
+                }}>
+                    <div>
+                        <label for="twofa-pass" class="form-label">{$t("Current Password")}</label>
+                        <input
+                            id="twofa-pass"
+                            class="form-control"
+                            bind:value={currentPassword}
+                            type="password"
+                            autocomplete="current-password"
+                            required
+                        />
+                    </div>
 
-                {#if twoFAStatus === false}
-                    <button type="button" class="btn btn-primary mt-3" onclick={prepare2FA}>
-                        {$t("Enable 2FA")}
-                    </button>
-                {/if}
+                    {#if twoFAStatus === false}
+                        <button type="submit" class="btn btn-primary mt-3" disabled={processing}>
+                            {$t("Enable 2FA")}
+                        </button>
+                    {/if}
 
-                {#if twoFAStatus === true}
-                    <button
-                        type="button"
-                        class="btn btn-danger mt-3"
-                        disabled={processing}
-                        onclick={() => (confirmDisableOpen = true)}
-                    >
-                        {$t("Disable 2FA")}
-                    </button>
-                {/if}
+                    {#if twoFAStatus === true}
+                        <button
+                            type="submit"
+                            class="btn btn-danger mt-3"
+                            disabled={processing}
+                        >
+                            {$t("Disable 2FA")}
+                        </button>
+                    {/if}
+                </form>
             {/if}
         </div>
 
@@ -213,7 +244,7 @@ function disable2FA() {
 
 <Confirm
     bind:open={confirmEnableOpen}
-    btnStyle="btn-danger"
+    btnStyle="btn-primary"
     yesText={$t("Yes")}
     noText={$t("No")}
     onyes={save2FA}

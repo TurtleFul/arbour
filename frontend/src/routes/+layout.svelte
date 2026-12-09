@@ -58,7 +58,7 @@ onMount(() => {
                     {socketStore.socketIO.connectionErrorMsg}
                     {#if socketStore.socketIO.showReverseProxyGuide}
                         {$t("reverseProxyMsg1")}
-                        <a href="https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy" target="_blank">
+                        <a href="https://github.com/louislam/uptime-kuma/wiki/Reverse-Proxy" target="_blank" rel="noopener noreferrer">
                             {$t("reverseProxyMsg2")}
                         </a>
                     {/if}
