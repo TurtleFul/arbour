@@ -58,7 +58,33 @@ export class Stack {
 
     protected static managedStackList: Map<string, Stack> = new Map();
 
+    protected static stackLocks: Map<string, Promise<unknown>> = new Map();
+
     protected static imageRepository : ImageRepository = new ImageRepository();
+
+    /**
+     * Serialize mutating operations targeting the same stack name so concurrent
+     * saves, deploys, deletes, and auto-updates cannot interleave.
+     */
+    static async withStackLock<T>(stackName: string, fn: () => Promise<T>): Promise<T> {
+        const prev = this.stackLocks.get(stackName) ?? Promise.resolve();
+        let release!: () => void;
+        const next = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const tail = prev.then(() => next);
+        this.stackLocks.set(stackName, tail);
+
+        await prev;
+        try {
+            return await fn();
+        } finally {
+            release();
+            if (this.stackLocks.get(stackName) === tail) {
+                this.stackLocks.delete(stackName);
+            }
+        }
+    }
 
     constructor(server: ArbourServer, name: string, composeYAML?: string, composeENV?: string) {
         this.name = name;
@@ -178,52 +204,51 @@ export class Stack {
             throw new ValidationError("Invalid .env format");
         }
 
-        // save yaml and env as temporary files
-        const tempYamlName = this._composeFileName + ".tmp";
-        const tempEnvName = ".env.temp";
+        // save yaml and env as unique temporary files so concurrent validations never collide
+        const suffix = crypto.randomBytes(6).toString("hex");
+        const tempYamlName = `.${this._composeFileName}.${suffix}.tmp`;
+        const tempEnvName = `.env.${suffix}.tmp`;
 
         const tempYamlPath = path.join(this.path, tempYamlName);
         const tempEnvPath = path.join(this.path, tempEnvName);
 
-        await this.saveFiles(tempYamlPath, tempEnvPath);
-
         const hasEnvFile = this.composeENV.trim() !== "";
 
         try {
-            // check the files with docker compose
+            await this.saveFiles(tempYamlPath, tempEnvPath);
 
-            const args = [ "compose", "-f", tempYamlName ];
-            if (hasEnvFile) {
-                args.push("--env-file", tempEnvName);
-            }
-            args.push("config", "--dry-run");
+            try {
+                // check the files with docker compose
+                const args = [ "compose", "-f", tempYamlName ];
+                if (hasEnvFile) {
+                    args.push("--env-file", tempEnvName);
+                }
+                args.push("config", "--dry-run");
 
-            const res = await exec("docker", args, { cwd: this.path });
-            if (res.exitCode !== 0) {
-                let valMsg = res.stderr.trim() || res.stdout.trim() || `docker compose config exited with code ${res.exitCode}`;
-                valMsg = valMsg.replace(/^validating .*?: /, "");
-                throw new ValidationError(valMsg);
-            }
-        } catch (e) {
-            if (e instanceof ValidationError) {
-                throw e;
-            }
-            log.warn("validate", e);
+                const res = await exec("docker", args, { cwd: this.path });
+                if (res.exitCode !== 0) {
+                    let valMsg = res.stderr.trim() || res.stdout.trim() || `docker compose config exited with code ${res.exitCode}`;
+                    valMsg = valMsg.replace(/^validating .*?: /, "");
+                    throw new ValidationError(valMsg);
+                }
+            } catch (e) {
+                if (e instanceof ValidationError) {
+                    throw e;
+                }
+                log.warn("validate", e);
 
-            let valMsg = (e as { stderr?: string }).stderr?.trim();
-            if (valMsg) {
-                // remove prefix
-                valMsg = valMsg.replace(/^validating .*?: /, "");
-            }
+                let valMsg = (e as { stderr?: string }).stderr?.trim();
+                if (valMsg) {
+                    // remove prefix
+                    valMsg = valMsg.replace(/^validating .*?: /, "");
+                }
 
-            throw new ValidationError(valMsg || (e instanceof Error ? e.message : "Validation failed"));
+                throw new ValidationError(valMsg || (e instanceof Error ? e.message : "Validation failed"));
+            }
         } finally {
-            // delete the temporary files
-
-            await fsAsync.unlink(tempYamlPath);
-            if (hasEnvFile) {
-                await fsAsync.unlink(tempEnvPath);
-            }
+            // always clean up both temporary files
+            await fsAsync.rm(tempYamlPath, { force: true }).catch(() => {});
+            await fsAsync.rm(tempEnvPath, { force: true }).catch(() => {});
         }
     }
 
@@ -282,36 +307,40 @@ export class Stack {
      */
     async save(isAdd : boolean) {
         Stack.assertValidStackName(this.name, this.server.stacksDir);
-        let dir = this.path;
+        await Stack.withStackLock(this.name, async () => {
+            let dir = this.path;
 
-        // Check if the name is used if isAdd
-        if (isAdd) {
-            if (await fileExists(dir)) {
-                throw new ValidationError("Stack name already exists");
-            }
-
-            // Create the stack folder
-            await fsAsync.mkdir(dir);
-        } else {
-            if (!await fileExists(dir)) {
-                throw new ValidationError("Stack not found");
-            }
-        }
-
-        try {
-            await this.validate();
-
-            // Everthing is good, writing the main files
-            await this.saveFiles(path.join(dir, this._composeFileName), path.join(dir, ".env"));
-        } catch (e) {
-            // For a newly-created stack, don't leave the folder we just made behind
-            // when validation (or the file write) fails — keep creation atomic.
+            // Check if the name is used if isAdd
             if (isAdd) {
-                await fsAsync.rm(dir, { recursive: true,
-                    force: true }).catch(() => {});
+                if (await fileExists(dir)) {
+                    throw new ValidationError("Stack name already exists");
+                }
+
+                // Create the stack folder
+                await fsAsync.mkdir(dir);
+            } else {
+                if (!await fileExists(dir)) {
+                    throw new ValidationError("Stack not found");
+                }
             }
-            throw e;
-        }
+
+            try {
+                await this.validate();
+
+                // Everything is good, writing the main files
+                await this.saveFiles(path.join(dir, this._composeFileName), path.join(dir, ".env"));
+                this._composeDocument = undefined;
+                Stack.managedStackList.set(this.name, this);
+            } catch (e) {
+                // For a newly-created stack, don't leave the folder we just made behind
+                // when validation (or the file write) fails — keep creation atomic.
+                if (isAdd) {
+                    await fsAsync.rm(dir, { recursive: true,
+                        force: true }).catch(() => {});
+                }
+                throw e;
+            }
+        });
     }
 
     private async saveFiles(yamlPath: string, envPath: string) {
@@ -348,30 +377,35 @@ export class Stack {
     }
 
     async deploy(socket : ArbourSocket) : Promise<number> {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
-        if (exitCode !== 0) {
-            throw new Error("Failed to deploy, please check the terminal output for more information.");
-        }
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
+            if (exitCode !== 0) {
+                throw new Error("Failed to deploy, please check the terminal output for more information.");
+            }
 
-        return exitCode;
+            return exitCode;
+        });
     }
 
     async delete(socket: ArbourSocket) : Promise<number> {
         Stack.assertValidStackName(this.name, this.server.stacksDir);
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down", "--remove-orphans" ], this.path);
-        if (exitCode !== 0) {
-            throw new Error("Failed to delete, please check the terminal output for more information.");
-        }
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down", "--remove-orphans" ], this.path);
+            if (exitCode !== 0) {
+                throw new Error("Failed to delete, please check the terminal output for more information.");
+            }
 
-        // Remove the stack folder
-        await fsAsync.rm(this.path, {
-            recursive: true,
-            force: true
+            // Remove the stack folder and evict from cache
+            await fsAsync.rm(this.path, {
+                recursive: true,
+                force: true
+            });
+            Stack.managedStackList.delete(this.name);
+
+            return exitCode;
         });
-
-        return exitCode;
     }
 
     private resolveComposeCwd(): string | undefined {
@@ -427,9 +461,16 @@ export class Stack {
 
     async updateData() {
         const services = new Map<string, ServiceData>();
-        const composeDocument = this.composeDocument;
 
         try {
+            let composeDocument: ComposeDocument;
+            try {
+                composeDocument = this.composeDocument;
+            } catch (e) {
+                log.warn("updateData", `Stack '${this.name}': failed to parse compose YAML: ${e}`);
+                composeDocument = new ComposeDocument("", "");
+            }
+
             const cwd = this.resolveComposeCwd();
             const args = cwd
                 ? [ "compose", "ps", "--all", "--format", "json" ]
@@ -443,6 +484,8 @@ export class Stack {
                     this._recreateNecessary = false;
                     this._imageUpdatesAvailable = false;
                     this._status = this.isManagedByArbour ? CREATED_FILE : UNKNOWN;
+                } else if (res.stderr.trim()) {
+                    log.warn("updateData", `Stack '${this.name}': docker compose ps failed: ${res.stderr.trim()}`);
                 }
                 return;
             }
@@ -578,23 +621,35 @@ export class Stack {
     }
 
     async autoUpdateService(serviceName: string): Promise<boolean> {
-        try {
-            const pullRes = await exec("docker", [ "compose", "pull", serviceName ], { cwd: this.path });
-            if (pullRes.exitCode !== 0) {
-                log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': pull failed: ${pullRes.stderr}`);
+        return await Stack.withStackLock(this.name, async () => {
+            try {
+                const svc = this._services.get(serviceName);
+                if (svc && svc.state && svc.state !== "running") {
+                    log.info("autoUpdateService", `Stack '${this.name}' service '${serviceName}': skipping stopped service (state=${svc.state})`);
+                    return false;
+                }
+                const cwd = this.resolveComposeCwd();
+                if (!cwd) {
+                    log.warn("autoUpdateService", `Stack '${this.name}' service '${serviceName}': cannot resolve compose directory`);
+                    return false;
+                }
+                const pullRes = await exec("docker", [ "compose", "pull", serviceName ], { cwd });
+                if (pullRes.exitCode !== 0) {
+                    log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': pull failed: ${pullRes.stderr}`);
+                    return false;
+                }
+                const upRes = await exec("docker", [ "compose", "up", "-d", "--no-deps", serviceName ], { cwd });
+                if (upRes.exitCode !== 0) {
+                    log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': up failed: ${upRes.stderr}`);
+                    return false;
+                }
+                log.info("autoUpdateService", `Stack '${this.name}' service '${serviceName}': updated`);
+                return true;
+            } catch (e) {
+                log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': ${e}`);
                 return false;
             }
-            const upRes = await exec("docker", [ "compose", "up", "-d", "--no-deps", serviceName ], { cwd: this.path });
-            if (upRes.exitCode !== 0) {
-                log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': up failed: ${upRes.stderr}`);
-                return false;
-            }
-            log.info("autoUpdateService", `Stack '${this.name}' service '${serviceName}': updated`);
-            return true;
-        } catch (e) {
-            log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': ${e}`);
-            return false;
-        }
+        });
     }
 
     /**
@@ -624,9 +679,6 @@ export class Stack {
         // Use cached stack list?
         if (useCacheForManaged && this.managedStackList.size > 0) {
             stackList = new Map(this.managedStackList);
-            for (const stack of stackList.values()) {
-                stack._status = CREATED_FILE;
-            }
         } else {
             stackList = new Map<string, Stack>();
 
@@ -661,13 +713,15 @@ export class Stack {
         // Get status from docker compose ls
         let res = await exec("docker", [ "compose", "ls", "--all", "--format", "json" ]);
 
-        if (!res.stdout) {
+        if (res.exitCode !== 0 || !res.stdout) {
             return stackList;
         }
 
         let composeList = JSON.parse(res.stdout);
+        const seenNames = new Set<string>();
 
         for (let composeStack of composeList) {
+            seenNames.add(composeStack.Name);
             let stack = stackList.get(composeStack.Name);
 
             // This stack probably is not managed by Arbour, but we still want to show it
@@ -688,6 +742,13 @@ export class Stack {
             } else {
                 // We have to check the stack data, to get the correct status
                 await stack.updateData();
+            }
+        }
+
+        // Any managed stack not reported by docker compose ls has no containers yet
+        for (const [ name, stack ] of stackList) {
+            if (!seenNames.has(name)) {
+                stack._status = CREATED_FILE;
             }
         }
 
@@ -867,6 +928,8 @@ export class Stack {
             throw new Error("Failed to restart, please check the terminal output for more information.");
         }
 
+        await this.updateImageInfos();
+
         if (pruneAfterUpdate) {
             await sleep(500); // sleep to wait for terminal output finished
 
@@ -966,30 +1029,35 @@ export class Stack {
     }
 
     async deployHeadless(): Promise<HeadlessExecResult> {
-        return await this.runComposeHeadless([ "up", "-d", "--remove-orphans" ], "deploy", 180_000);
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless([ "up", "-d", "--remove-orphans" ], "deploy", 180_000);
+        });
     }
 
     async deleteHeadless(options?: { forceCleanup?: boolean }): Promise<HeadlessExecResult> {
         Stack.assertValidStackName(this.name, this.server.stacksDir);
-        let res: HeadlessExecResult = {
-            exitCode: 0,
-            stdout: "",
-            stderr: "",
-            durationMs: 0,
-        };
-        try {
-            res = await this.runComposeHeadless([ "down", "--remove-orphans" ], "delete", 120_000);
-        } catch (err) {
-            if (!options?.forceCleanup) {
-                throw err;
+        return await Stack.withStackLock(this.name, async () => {
+            let res: HeadlessExecResult = {
+                exitCode: 0,
+                stdout: "",
+                stderr: "",
+                durationMs: 0,
+            };
+            try {
+                res = await this.runComposeHeadless([ "down", "--remove-orphans" ], "delete", 120_000);
+            } catch (err) {
+                if (!options?.forceCleanup) {
+                    throw err;
+                }
+                log.warn("stack", `Best-effort compose down failed during cleanup of '${this.name}': ${err}`);
             }
-            log.warn("stack", `Best-effort compose down failed during cleanup of '${this.name}': ${err}`);
-        }
-        await fsAsync.rm(this.path, {
-            recursive: true,
-            force: true,
+            await fsAsync.rm(this.path, {
+                recursive: true,
+                force: true,
+            });
+            Stack.managedStackList.delete(this.name);
+            return res;
         });
-        return res;
     }
 
     async startHeadless(): Promise<HeadlessExecResult> {

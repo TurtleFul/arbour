@@ -104,6 +104,14 @@ describe("StackAutoUpdateManager.setSettings", () => {
         expect((await manager.getSettings("stack-a")).mode).toBe("immediate");
         expect((await manager.getSettings("stack-b")).mode).toBe("disabled");
     });
+
+    test("rejects invalid mode values", async () => {
+        const manager = new TestableStackAutoUpdateManager(stubServer);
+        await expect(
+            manager.setSettings("mystack", { mode: "bogus" as never,
+                schedule: null })
+        ).rejects.toThrow("Invalid auto-update mode");
+    });
 });
 
 describe("StackAutoUpdateManager.deleteSettings", () => {
