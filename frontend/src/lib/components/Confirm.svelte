@@ -23,20 +23,32 @@ let {
     children?: Snippet;
 } = $props();
 
+let handledClose = false;
+
 function yes() {
+    handledClose = true;
     open = false;
     onyes?.();
 }
 
 function no() {
+    handledClose = true;
     open = false;
     onno?.();
+}
+
+function handleNativeClose() {
+    open = false;
+    if (!handledClose) {
+        onno?.();
+    }
+    handledClose = false;
 }
 </script>
 
 <dialog
     {@attach modal(open)}
-    onclose={() => (open = false)}
+    onclose={handleNativeClose}
     onclick={(e) => {
         if (e.target === e.currentTarget) {
             no();
