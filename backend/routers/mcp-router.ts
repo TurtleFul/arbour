@@ -1,6 +1,5 @@
 import express from "express";
 import type { Express, Router as ExpressRouter } from "express";
-import type { AddressInfo } from "node:net";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -9,93 +8,70 @@ import { Router } from "../router";
 import type { ApiScope } from "../../common/api-scopes";
 import { requireOAuthBearer } from "./oauth-router";
 import type { OAuthRequest } from "./oauth-router";
+import { ValidationError } from "../util-server";
 import { log } from "../log";
 
-interface RestCallResult {
-    ok: boolean;
-    status: number;
-    data?: unknown;
-    error?: { code?: string; message?: string };
+class InsufficientScopeError extends Error {
+    constructor(public readonly requiredScope: ApiScope, message: string) {
+        super(message);
+        this.name = "InsufficientScopeError";
+    }
 }
 
-function getInternalApiOrigin(server: ArbourServer): { origin: string; isHttps: boolean } {
-    const isHttps = Boolean(server.config.sslKey && server.config.sslCert);
-    const addr = server.httpServer.address();
-    let port = server.config.port || 5001;
-    if (addr && typeof addr === "object") {
-        port = (addr as AddressInfo).port;
-    }
-    return {
-        origin: `${isHttps ? "https" : "http"}://127.0.0.1:${port}`,
-        isHttps,
-    };
-}
-
-async function callRestApi(
-    server: ArbourServer,
-    authHeader: string,
-    method: string,
-    apiPath: string,
-    body?: unknown
-): Promise<RestCallResult> {
-    const { origin, isHttps } = getInternalApiOrigin(server);
-    const url = `${origin}/api/v1${apiPath}`;
-
-    const headers: Record<string, string> = {
-        authorization: authHeader,
-        "x-arbour-trigger": "mcp",
-        accept: "application/json",
-    };
-    if (body !== undefined) {
-        headers["content-type"] = "application/json";
-    }
-
-    const fetchOptions: RequestInit & { tls?: { rejectUnauthorized: boolean } } = {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-    };
-    if (isHttps) {
-        fetchOptions.tls = { rejectUnauthorized: false };
-    }
-
-    const response = await fetch(url, fetchOptions);
-    const parsed = await response.json().catch(() => ({})) as { ok?: boolean; data?: unknown; error?: { code?: string; message?: string } };
-    return {
-        ok: response.ok && parsed.ok !== false,
-        status: response.status,
-        data: parsed.data,
-        error: parsed.error,
-    };
-}
-
-function formatToolResult(res: RestCallResult) {
-    if (!res.ok) {
-        return {
-            isError: true,
-            content: [
-                {
-                    type: "text" as const,
-                    text: JSON.stringify({
-                        error: res.error?.code ?? "request_failed",
-                        status: res.status,
-                        message: res.error?.message ?? "Request failed",
-                    }, null, 2),
-                },
-            ],
-        };
-    }
+function formatSuccess(data: unknown) {
     return {
         content: [
             {
                 type: "text" as const,
-                text: JSON.stringify(res.data ?? { ok: true }, null, 2),
+                text: JSON.stringify(data ?? { ok: true }, null, 2),
             },
         ],
     };
 }
 
-function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes: ApiScope[]): McpServer {
+function formatError(err: unknown) {
+    let status = 500;
+    let code = "internal_error";
+    const message = err instanceof Error ? err.message : String(err);
+
+    if (err instanceof InsufficientScopeError) {
+        status = 403;
+        code = "insufficient_scope";
+    } else if (err instanceof ValidationError) {
+        status = 400;
+        code = "validation_error";
+    } else {
+        const lower = message.toLowerCase();
+        if (lower.includes("not found") || lower.includes("unknown host") || lower.includes("does not exist")) {
+            status = 404;
+            code = "not_found";
+        }
+    }
+
+    return {
+        isError: true,
+        content: [
+            {
+                type: "text" as const,
+                text: JSON.stringify({
+                    error: code,
+                    status,
+                    message,
+                }, null, 2),
+            },
+        ],
+    };
+}
+
+async function runTool(fn: () => Promise<unknown> | unknown) {
+    try {
+        return formatSuccess(await fn());
+    } catch (err) {
+        return formatError(err);
+    }
+}
+
+function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpServer {
     const scopeSet = new Set(scopes);
     const has = (scope: ApiScope) => scopeSet.has(scope);
 
@@ -117,7 +93,7 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async () => formatToolResult(await callRestApi(server, authHeader, "GET", "/hosts"))
+            async () => runTool(() => ({ hosts: server.stackService.listHosts() }))
         );
 
         mcp.registerResource(
@@ -128,18 +104,15 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                 description: "Local and connected remote Arbour hosts",
                 mimeType: "application/json",
             },
-            async (uri) => {
-                const res = await callRestApi(server, authHeader, "GET", "/hosts");
-                return {
-                    contents: [
-                        {
-                            uri: uri.href,
-                            mimeType: "application/json",
-                            text: JSON.stringify(res.data ?? {}, null, 2),
-                        },
-                    ],
-                };
-            }
+            async (uri) => ({
+                contents: [
+                    {
+                        uri: uri.href,
+                        mimeType: "application/json",
+                        text: JSON.stringify({ hosts: server.stackService.listHosts() }, null, 2),
+                    },
+                ],
+            })
         );
     }
 
@@ -158,9 +131,10 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host }) => formatToolResult(
-                await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/stacks`)
-            )
+            async ({ host }) => runTool(async () => ({
+                host,
+                stacks: await server.stackService.listStacks(host),
+            }))
         );
 
         mcp.registerTool(
@@ -179,12 +153,14 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host, name, includeEnv }) => {
-                const qs = includeEnv ? "?includeEnv=true" : "";
-                return formatToolResult(
-                    await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}${qs}`)
-                );
-            }
+            async ({ host, name, includeEnv }) => runTool(async () => {
+                if (includeEnv && !has("stacks:env:read")) {
+                    throw new InsufficientScopeError("stacks:env:read", "Reading .env requires the 'stacks:env:read' scope.");
+                }
+                const stack = await server.stackService.getStack(host, name, { includeEnv });
+                return { host,
+                    stack };
+            })
         );
 
         mcp.registerTool(
@@ -205,18 +181,16 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host, name, service, tail, since }) => {
-                const params = new URLSearchParams({ tail: String(tail) });
-                if (service) {
-                    params.set("service", service);
-                }
-                if (since) {
-                    params.set("since", since);
-                }
-                return formatToolResult(
-                    await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}/logs?${params.toString()}`)
-                );
-            }
+            async ({ host, name, service, tail, since }) => runTool(async () => {
+                const result = await server.stackService.getStackLogs(host, name, {
+                    service: service?.trim() || undefined,
+                    tail,
+                    since: since?.trim() || undefined,
+                });
+                return { host,
+                    name,
+                    ...result };
+            })
         );
 
         mcp.registerTool(
@@ -235,12 +209,11 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host, name, service }) => {
-                const qs = service ? `?service=${encodeURIComponent(service)}` : "";
-                return formatToolResult(
-                    await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}/events${qs}`)
-                );
-            }
+            async ({ host, name, service }) => runTool(async () => ({
+                host,
+                name,
+                events: await server.stackService.getStackEvents(host, name, service ?? ""),
+            }))
         );
 
         mcp.registerTool(
@@ -258,9 +231,11 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host, name }) => formatToolResult(
-                await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}/stats`)
-            )
+            async ({ host, name }) => runTool(async () => ({
+                host,
+                name,
+                stats: await server.stackService.getStackStats(host, name),
+            }))
         );
 
         mcp.registerTool(
@@ -278,9 +253,11 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host, container }) => formatToolResult(
-                await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/containers/${encodeURIComponent(container)}/inspect`)
-            )
+            async ({ host, container }) => runTool(async () => ({
+                host,
+                container,
+                inspection: await server.stackService.inspectContainer(host, container),
+            }))
         );
 
         mcp.registerResource(
@@ -294,14 +271,13 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
             async (uri, variables) => {
                 const host = String(variables.host ?? "local");
                 const name = String(variables.name ?? "");
-                const res = await callRestApi(server, authHeader, "GET", `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}`);
-                const stackData = (res.data as { stack?: { composeYAML?: string } } | undefined)?.stack;
+                const stackData = await server.stackService.getStack(host, name, { includeEnv: false });
                 return {
                     contents: [
                         {
                             uri: uri.href,
                             mimeType: "text/yaml",
-                            text: stackData?.composeYAML ?? "",
+                            text: stackData.composeYAML ?? "",
                         },
                     ],
                 };
@@ -329,16 +305,17 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, action, pruneAfterUpdate, pruneAllAfterUpdate }) => formatToolResult(
-                await callRestApi(
-                    server,
-                    authHeader,
-                    "POST",
-                    `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}/actions/${action}`,
-                    { pruneAfterUpdate,
-                        pruneAllAfterUpdate }
-                )
-            )
+            async ({ host, name, action, pruneAfterUpdate, pruneAllAfterUpdate }) => runTool(async () => {
+                const result = await server.stackService.runStackAction(host, name, action, {
+                    pruneAfterUpdate,
+                    pruneAllAfterUpdate,
+                    trigger: "mcp",
+                });
+                return { host,
+                    name,
+                    action,
+                    ...result };
+            })
         );
 
         mcp.registerTool(
@@ -361,16 +338,18 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, service, action, pruneAfterUpdate, pruneAllAfterUpdate }) => formatToolResult(
-                await callRestApi(
-                    server,
-                    authHeader,
-                    "POST",
-                    `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}/services/${encodeURIComponent(service)}/actions/${action}`,
-                    { pruneAfterUpdate,
-                        pruneAllAfterUpdate }
-                )
-            )
+            async ({ host, name, service, action, pruneAfterUpdate, pruneAllAfterUpdate }) => runTool(async () => {
+                const result = await server.stackService.runServiceAction(host, name, service, action, {
+                    pruneAfterUpdate,
+                    pruneAllAfterUpdate,
+                    trigger: "mcp",
+                });
+                return { host,
+                    name,
+                    service,
+                    action,
+                    ...result };
+            })
         );
     }
 
@@ -394,18 +373,16 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, composeYAML, composeENV, deploy }) => formatToolResult(
-                await callRestApi(
-                    server,
-                    authHeader,
-                    "POST",
-                    `/hosts/${encodeURIComponent(host)}/stacks`,
-                    { name,
-                        composeYAML,
-                        composeENV,
-                        deploy }
-                )
-            )
+            async ({ host, name, composeYAML, composeENV, deploy }) => runTool(async () => (
+                await server.stackService.saveStack(host, {
+                    name,
+                    composeYAML,
+                    composeENV: composeENV ?? "",
+                    isAdd: true,
+                    deploy,
+                    trigger: "mcp",
+                })
+            ))
         );
 
         mcp.registerTool(
@@ -427,17 +404,16 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, composeYAML, composeENV, deploy }) => formatToolResult(
-                await callRestApi(
-                    server,
-                    authHeader,
-                    "PUT",
-                    `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}`,
-                    { composeYAML,
-                        composeENV,
-                        deploy }
-                )
-            )
+            async ({ host, name, composeYAML, composeENV, deploy }) => runTool(async () => (
+                await server.stackService.saveStack(host, {
+                    name,
+                    composeYAML,
+                    composeENV,
+                    isAdd: false,
+                    deploy,
+                    trigger: "mcp",
+                })
+            ))
         );
 
         mcp.registerTool(
@@ -456,15 +432,15 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: true,
                 },
             },
-            async ({ host, name }) => formatToolResult(
-                await callRestApi(
-                    server,
-                    authHeader,
-                    "POST",
-                    `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}/actions/deploy`,
-                    {}
-                )
-            )
+            async ({ host, name }) => runTool(async () => {
+                const result = await server.stackService.runStackAction(host, name, "deploy", {
+                    trigger: "mcp",
+                });
+                return { host,
+                    name,
+                    action: "deploy",
+                    ...result };
+            })
         );
     }
 
@@ -485,9 +461,13 @@ function createScopedMcpServer(server: ArbourServer, authHeader: string, scopes:
                     openWorldHint: false,
                 },
             },
-            async ({ host, name }) => formatToolResult(
-                await callRestApi(server, authHeader, "DELETE", `/hosts/${encodeURIComponent(host)}/stacks/${encodeURIComponent(name)}`)
-            )
+            async ({ host, name }) => runTool(async () => {
+                const result = await server.stackService.deleteStack(host, name);
+                return { host,
+                    name,
+                    deleted: true,
+                    ...result };
+            })
         );
     }
 
@@ -500,10 +480,9 @@ export class McpRouter extends Router {
         const jsonParser = express.json({ limit: "2mb" });
 
         router.post("/mcp", requireOAuthBearer(), jsonParser, async (req: OAuthRequest, res) => {
-            const authHeader = req.headers.authorization ?? "";
             const scopes = req.oauth?.scopes ?? [];
 
-            const mcp = createScopedMcpServer(server, authHeader, scopes);
+            const mcp = createScopedMcpServer(server, scopes);
             const transport = new StreamableHTTPServerTransport({
                 sessionIdGenerator: undefined,
                 enableJsonResponse: true,
@@ -550,7 +529,7 @@ export class McpRouter extends Router {
                 jsonrpc: "2.0",
                 error: {
                     code: -32000,
-                    message: "Method not allowed. Stateless MCP server does not use sessions.",
+                    message: "Method not allowed. Arbour MCP runs in stateless mode.",
                 },
                 id: null,
             });
