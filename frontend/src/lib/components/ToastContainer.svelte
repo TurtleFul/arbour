@@ -1,17 +1,19 @@
 <script lang="ts">
+import { t } from "svelte-i18n";
 import { toastStore } from "#lib/stores/toast.svelte";
 import { fly } from "svelte/transition";
 </script>
 
-<div class="toast-container">
+<div class="toast-container" aria-live="polite">
     {#each toastStore.items as toast (toast.id)}
         <div
             class="toast toast--{toast.type}"
+            role={toast.type === "error" ? "alert" : "status"}
             transition:fly={{ y: 20,
                 duration: 200 }}
         >
             <span class="toast__msg">{toast.message}</span>
-            <button class="toast__close" onclick={() => toastStore.dismiss(toast.id)}>×</button>
+            <button type="button" class="toast__close" aria-label={$t("Close")} onclick={() => toastStore.dismiss(toast.id)}>×</button>
         </div>
     {/each}
 </div>

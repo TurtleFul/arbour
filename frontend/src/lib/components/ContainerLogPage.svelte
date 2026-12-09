@@ -54,6 +54,12 @@ onDestroy(() => {
 });
 </script>
 
+<svelte:window onkeydown={(e) => {
+    if (e.key === "Escape" && expanded) {
+        collapse();
+    }
+}} />
+
 {#if !expanded}
     <div class="log-header">
         <h1>{$t("log")} - {serviceName} ({stackName})</h1>
@@ -65,7 +71,7 @@ onDestroy(() => {
                         {opt.label}
                     </button>
                 {/each}
-                <button type="button" class="btn btn-sm btn-ghost" title={$t("expand")} onclick={expand}>
+                <button type="button" class="btn btn-sm btn-ghost" title={$t("expand")} aria-label={$t("expand")} onclick={expand}>
                     <Icon name="expand" />
                 </button>
             </div>
@@ -86,7 +92,7 @@ onDestroy(() => {
                         </button>
                     {/each}
                 </div>
-                <button class="compress-btn" title={$t("Exit fullscreen")} onclick={collapse}>
+                <button type="button" class="compress-btn" title={$t("Exit fullscreen")} aria-label={$t("Exit fullscreen")} onclick={collapse}>
                     <Icon name="compress" />
                 </button>
             </div>
@@ -158,6 +164,7 @@ h1 { font-size: 1.4rem; margin: 0; }
     color: var(--arbour-text-muted);
 }
 .compress-btn:hover { color: var(--arbour-text); }
+.compress-btn:focus-visible { outline: 2px solid var(--arbour-primary); outline-offset: 2px; border-radius: var(--arbour-radius-sm); }
 
 .terminal-height {
     flex: 1;
