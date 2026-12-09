@@ -27,10 +27,17 @@ const {
     onhasdata?: () => void;
 } = $props();
 
+const ISO_TS_RE = /\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g;
+const APACHE_TS_RE = /\[\d{2}\/\w+\/\d{4}:(\d{2}:\d{2}:\d{2}) [+-]\d{4}\]/g;
+const SPACE_DATE_TS_RE = /\d{4}[-/]\d{2}[-/]\d{2} (\d{2}:\d{2}:\d{2})(?:\.\d+)?/g;
+
 let terminalEl: HTMLDivElement;
 let terminal: XTerm;
 let fitAddon: FitAddon;
 let resizeObserver: ResizeObserver | undefined;
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+let lastRows = 0;
+let lastCols = 0;
 let terminalInputBuffer = "";
 let cursorPosition = 0;
 // Plain (non-reactive) flags, won't re-trigger $effect. Set on the first
@@ -43,16 +50,16 @@ function makeTimestampTransform(m: string): ((data: string) => string) | null {
     if (m === "full") {
         return null;
     }
-    const iso = () => /\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g;
-    const apache = () => /\[\d{2}\/\w+\/\d{4}:(\d{2}:\d{2}:\d{2}) [+-]\d{4}\]/g;
-    const spaceDate = () => /\d{4}[-/]\d{2}[-/]\d{2} (\d{2}:\d{2}:\d{2})(?:\.\d+)?/g;
     if (m === "none") {
-        return (data) => data.replace(iso(), "").replace(apache(), "").replace(spaceDate(), "");
+        return (data) => data
+            .replace(ISO_TS_RE, "")
+            .replace(APACHE_TS_RE, "")
+            .replace(SPACE_DATE_TS_RE, "");
     }
     return (data) => data
-        .replace(iso(), (_, t: string) => t)
-        .replace(apache(), (_, t: string) => t)
-        .replace(spaceDate(), (_, t: string) => t);
+        .replace(ISO_TS_RE, (_, t: string) => t)
+        .replace(APACHE_TS_RE, (_, t: string) => t)
+        .replace(SPACE_DATE_TS_RE, (_, t: string) => t);
 }
 
 function clearTerminal() {
@@ -198,8 +205,10 @@ onMount(() => {
         if (!terminalEl.clientWidth || !terminalEl.clientHeight) {
             return;
         }
-        updateTerminalSize();
         if (!mounted) {
+            updateTerminalSize();
+            lastRows = terminal.rows;
+            lastCols = terminal.cols;
             mounted = true;
             socketStore.setTerminalTransform(name, makeTimestampTransform(timestampMode));
             bind();
@@ -210,14 +219,26 @@ onMount(() => {
                     }
                 });
             }
-        } else if (mode !== "displayOnly") {
-            socketStore.emitAgent(endpoint, "terminalResize", name, terminal.rows, terminal.cols);
+            return;
         }
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            if (!terminalEl?.clientWidth || !terminalEl?.clientHeight) {
+                return;
+            }
+            updateTerminalSize();
+            if (mode !== "displayOnly" && (terminal.rows !== lastRows || terminal.cols !== lastCols)) {
+                lastRows = terminal.rows;
+                lastCols = terminal.cols;
+                socketStore.emitAgent(endpoint, "terminalResize", name, terminal.rows, terminal.cols);
+            }
+        }, 50);
     });
     resizeObserver.observe(terminalEl);
 });
 
 onDestroy(() => {
+    clearTimeout(resizeTimer);
     resizeObserver?.disconnect();
     // Pass this instance so other consumers of the same terminal name (e.g. an
     // inline log behind a closing modal) keep their stream; unbindTerminal only
