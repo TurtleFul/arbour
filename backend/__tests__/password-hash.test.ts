@@ -2,31 +2,36 @@ import { describe, expect, test } from "bun:test";
 import { generatePasswordHash, verifyPassword, needRehashPassword, shake256 } from "../password-hash";
 
 describe("generatePasswordHash / verifyPassword", () => {
-    test("correct password verifies", () => {
-        const hash = generatePasswordHash("hunter2");
-        expect(verifyPassword("hunter2", hash)).toBe(true);
+    test("correct password verifies", async () => {
+        const hash = await generatePasswordHash("hunter2");
+        expect(await verifyPassword("hunter2", hash)).toBe(true);
     });
 
-    test("wrong password does not verify", () => {
-        const hash = generatePasswordHash("hunter2");
-        expect(verifyPassword("wrong", hash)).toBe(false);
+    test("wrong password does not verify", async () => {
+        const hash = await generatePasswordHash("hunter2");
+        expect(await verifyPassword("wrong", hash)).toBe(false);
     });
 
-    test("empty password round-trips", () => {
-        const hash = generatePasswordHash("");
-        expect(verifyPassword("", hash)).toBe(true);
-        expect(verifyPassword("notempty", hash)).toBe(false);
+    test("empty password round-trips", async () => {
+        const hash = await generatePasswordHash("");
+        expect(await verifyPassword("", hash)).toBe(true);
+        expect(await verifyPassword("notempty", hash)).toBe(false);
     });
 
-    test("two hashes of the same password differ (salt)", () => {
-        const h1 = generatePasswordHash("samepassword");
-        const h2 = generatePasswordHash("samepassword");
+    test("two hashes of the same password differ (salt)", async () => {
+        const h1 = await generatePasswordHash("samepassword");
+        const h2 = await generatePasswordHash("samepassword");
         expect(h1).not.toBe(h2);
     });
 
-    test("hash starts with bcrypt prefix", () => {
-        const hash = generatePasswordHash("test");
+    test("hash starts with bcrypt prefix", async () => {
+        const hash = await generatePasswordHash("test");
         expect(hash.startsWith("$2")).toBe(true);
+    });
+
+    test("invalid or empty hash returns false without throwing", async () => {
+        expect(await verifyPassword("hunter2", "")).toBe(false);
+        expect(await verifyPassword("hunter2", "not-a-valid-hash")).toBe(false);
     });
 });
 

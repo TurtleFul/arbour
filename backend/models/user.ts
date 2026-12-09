@@ -32,7 +32,7 @@ export class User {
     }
 
     static async resetPassword(userID: number, newPassword: string): Promise<string> {
-        const hashed = generatePasswordHash(newPassword);
+        const hashed = await generatePasswordHash(newPassword);
         getDb().update(userTable)
             .set({ password: hashed })
             .where(eq(userTable.id, userID))

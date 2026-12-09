@@ -7,9 +7,45 @@ export class ImageRepository {
     static INSTANCE = new ImageRepository();
 
     private imageInfos: Map<string, Map<string, ImageInfo>> = new Map();
+    private remoteDigestCache: Map<string, { digest: string; fetchedAt: number }> = new Map();
+    private inFlightRemoteInspect: Map<string, Promise<string>> = new Map();
+    private static readonly REMOTE_CACHE_TTL_MS = 60_000;
 
     resetStack(stack: string) {
         this.imageInfos.delete(stack);
+    }
+
+    private async fetchRemoteDigest(image: string): Promise<string> {
+        const cached = this.remoteDigestCache.get(image);
+        if (cached && Date.now() - cached.fetchedAt < ImageRepository.REMOTE_CACHE_TTL_MS) {
+            return cached.digest;
+        }
+
+        const inFlight = this.inFlightRemoteInspect.get(image);
+        if (inFlight) {
+            return await inFlight;
+        }
+
+        const promise = (async () => {
+            const resRemote = await exec(
+                "skopeo",
+                [ "inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image ],
+                { timeoutMs: 30_000 }
+            );
+            if (resRemote.exitCode !== 0) {
+                throw new Error(resRemote.stderr.trim() || `skopeo inspect failed with exit code ${resRemote.exitCode}`);
+            }
+
+            const remoteDigest = resRemote.stdout ? resRemote.stdout.trim() : "";
+            this.remoteDigestCache.set(image, { digest: remoteDigest,
+                fetchedAt: Date.now() });
+            return remoteDigest;
+        })().finally(() => {
+            this.inFlightRemoteInspect.delete(image);
+        });
+
+        this.inFlightRemoteInspect.set(image, promise);
+        return await promise;
     }
 
     async update(stack: string, service: string, image: string, localImageId = ""): Promise<ImageInfo> {
@@ -20,19 +56,7 @@ export class ImageRepository {
         }
 
         if (!!imageInfo.localDigest && !image.startsWith("sha256:")) {
-            const resRemote = await exec(
-                "skopeo",
-                [ "inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image ],
-                { timeoutMs: 30_000 }
-            );
-            if (resRemote.exitCode !== 0) {
-                throw new Error(resRemote.stderr.trim() || `skopeo inspect failed with exit code ${resRemote.exitCode}`);
-            }
-
-            let remoteDigest = "";
-            if (resRemote.stdout) {
-                remoteDigest = resRemote.stdout.trim();
-            }
+            const remoteDigest = await this.fetchRemoteDigest(image);
 
             imageInfo = new ImageInfo(remoteDigest, imageInfo.localDigests, imageInfo.localId, imageInfo.version);
             this.updateInfo(stack, service, image, imageInfo);

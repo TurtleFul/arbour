@@ -56,6 +56,7 @@ export class MainSocketHandler extends SocketHandler {
                 }
 
                 const db = getDb();
+                const hashedPassword = await generatePasswordHash(password);
                 db.transaction((tx) => {
                     const countResult = db.$client.query<{ count: number }, []>("SELECT COUNT(id) as count FROM user").get();
                     if (countResult && countResult.count !== 0) {
@@ -64,7 +65,7 @@ export class MainSocketHandler extends SocketHandler {
 
                     tx.insert(userTable).values({
                         username,
-                        password: generatePasswordHash(password),
+                        password: hashedPassword,
                     }).run();
                 });
 
@@ -410,12 +411,13 @@ export class MainSocketHandler extends SocketHandler {
             .where(and(eq(userTable.username, username), eq(userTable.active, true)))
             .get();
 
-        if (userRow && verifyPassword(password, userRow.password ?? "")) {
+        if (userRow && await verifyPassword(password, userRow.password ?? "")) {
             // Upgrade the hash to bcrypt
             if (needRehashPassword(userRow.password ?? "")) {
+                const newHash = await generatePasswordHash(password);
                 getDb()
                     .update(userTable)
-                    .set({ password: generatePasswordHash(password) })
+                    .set({ password: newHash })
                     .where(eq(userTable.id, userRow.id))
                     .run();
             }
