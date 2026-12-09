@@ -282,8 +282,57 @@ describe("Stack.save()", () => {
             expect(fs.existsSync(path.join(tmpDir, "myapp", ".env"))).toBe(true);
             const written = fs.readFileSync(path.join(tmpDir, "myapp", "compose.yaml"), "utf-8");
             expect(written).toContain("nginx:latest");
+            // .env should be written with 0600 permissions and no leftover .tmp files
+            if (process.platform !== "win32") {
+                const mode = fs.statSync(path.join(tmpDir, "myapp", ".env")).mode & 0o777;
+                expect(mode).toBe(0o600);
+            }
+            const files = fs.readdirSync(path.join(tmpDir, "myapp"));
+            expect(files.some((f) => f.endsWith(".tmp"))).toBe(false);
         } finally {
             validateSpy.mockRestore();
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+
+    test("preserves existing .env when updating a stack with composeENV=undefined", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        const stackDir = path.join(tmpDir, "myapp");
+        fs.mkdirSync(stackDir);
+        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx:1\n");
+        fs.writeFileSync(path.join(stackDir, ".env"), "SECRET=keep-me\n");
+
+        const validateSpy = spyOn(Stack.prototype, "validate").mockImplementation(async () => {});
+        try {
+            const stack = new Stack(mockServer(tmpDir), "myapp", "services:\n  web:\n    image: nginx:2\n", undefined);
+            await stack.save(false);
+            expect(fs.readFileSync(path.join(stackDir, "compose.yaml"), "utf-8")).toContain("nginx:2");
+            expect(fs.readFileSync(path.join(stackDir, ".env"), "utf-8")).toBe("SECRET=keep-me\n");
+        } finally {
+            validateSpy.mockRestore();
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+
+    test("deleteHeadless({ forceCleanup: true }) removes folder even if compose down fails", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        const stackDir = path.join(tmpDir, "broken");
+        fs.mkdirSync(stackDir);
+        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx\n");
+
+        const stack = new Stack(mockServer(tmpDir), "broken");
+        const downSpy = spyOn(stack as unknown as { runComposeHeadless: () => Promise<never> }, "runComposeHeadless")
+            .mockImplementation(async () => {
+                throw new Error("docker compose down failed");
+            });
+
+        try {
+            await stack.deleteHeadless({ forceCleanup: true });
+            expect(fs.existsSync(stackDir)).toBe(false);
+        } finally {
+            downSpy.mockRestore();
             fs.rmSync(tmpDir, { recursive: true,
                 force: true });
         }

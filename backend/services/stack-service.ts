@@ -107,7 +107,11 @@ export class StackService {
         if (typeof input.composeYAML !== "string") {
             throw new ValidationError("composeYAML must be a string");
         }
-        const composeENV = typeof input.composeENV === "string" ? input.composeENV : "";
+        // Preserve existing .env when updating a stack without specifying composeENV.
+        const hasExplicitEnv = typeof input.composeENV === "string";
+        const composeENV: string | undefined = hasExplicitEnv
+            ? input.composeENV
+            : (input.isAdd ? "" : undefined);
 
         if (isLocalHost(host)) {
             const stack = new Stack(this.server, input.name, input.composeYAML, composeENV);
@@ -122,7 +126,7 @@ export class StackService {
                     },
                     rollback: async () => {
                         try {
-                            await stack.deleteHeadless();
+                            await stack.deleteHeadless({ forceCleanup: true });
                         } catch (cleanupError) {
                             log.error("stack-service", `Rollback of '${stack.name}' failed: ${cleanupError}`);
                         }
@@ -144,11 +148,16 @@ export class StackService {
         }
 
         // Remote host
+        let remoteEnv = composeENV;
+        if (remoteEnv === undefined) {
+            const existing = await this.getStack(host, input.name, { includeEnv: true });
+            remoteEnv = existing.composeENV ?? "";
+        }
         const eventName = input.deploy ? "deployStack" : "saveStack";
         await this.server.hostPool.callHost(
             host,
             eventName,
-            [ input.name, input.composeYAML, composeENV, input.isAdd ],
+            [ input.name, input.composeYAML, remoteEnv, input.isAdd ],
             180_000
         );
         const detail = await this.getStack(host, input.name, { includeEnv: false });
