@@ -37,6 +37,13 @@ const safeMarked = new Marked({
             const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
             return `<a href="${escapeHtml(href)}"${titleAttr} target="_blank" rel="noopener noreferrer">${label}</a>`;
         },
+        image({ href, title, text }) {
+            if (!href || !isSafeHttpUrl(href)) {
+                return escapeHtml(text || "");
+            }
+            const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+            return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text || "")}"${titleAttr} />`;
+        },
     },
 });
 
