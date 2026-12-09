@@ -152,4 +152,12 @@ describe("Settings.getSettings / Settings.setSettings", () => {
         expect(row.value).toBe("super-secret");
         expect((await Settings.getSettings("general")).theme).toBe("dark");
     });
+
+    test("Settings.set without type preserves existing setting type", async () => {
+        await Settings.set("primaryHostname", "arbour.local", "general");
+        await Settings.set("primaryHostname", "arbour2.local");
+
+        const general = await Settings.getSettings("general");
+        expect(general.primaryHostname).toBe("arbour2.local");
+    });
 });
