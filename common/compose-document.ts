@@ -38,8 +38,20 @@ export class ComposeDocument {
     constructor(composeYAML?: string, composeENV?: string) {
         if (composeYAML) {
             const mainDoc = this.parseYAML(composeYAML);
-            const envVars = composeENV ? dotenv.parse(composeENV) : {};
-            const envsubstData = this.parseYAML(envsubstYAML(composeYAML, envVars)).data;
+            let envsubstData: LooseObject;
+            if (!composeYAML.includes("$")) {
+                envsubstData = mainDoc.data;
+            } else {
+                const envVars = composeENV ? dotenv.parse(composeENV) : {};
+                const envDoc = mainDoc.doc.clone();
+                if (envDoc.contents) {
+                    traverseYAMLNode(envDoc.contents, envVars);
+                }
+                envsubstData = envDoc.toJS() ?? {};
+                if (!envsubstData.services) {
+                    envsubstData.services = {};
+                }
+            }
 
             this.doc = mainDoc.doc;
             this.composeData = {
@@ -170,6 +182,9 @@ export abstract class ComposeNode {
     removeIfEmpty() {
         if (this.isEmpty() && this.exists) {
             delete this.baseComposeData.data[this.name];
+            if (this.baseComposeData.envsubstData !== this.baseComposeData.data) {
+                delete this.baseComposeData.envsubstData[this.name];
+            }
         }
     }
 }
@@ -545,21 +560,6 @@ function envsubst(string : string, variables : LooseObject) : string {
 }
 
 /**
- * Traverse all values in the yaml and for each value, if there are template variables, replace it environment variables
- * Emulates the behavior of how docker-compose handles environment variables in yaml files
- * @param content Yaml string
- * @param env Environment variables
- * @returns string Yaml string with environment variables replaced
- */
-function envsubstYAML(content : string, env : DotenvParseOutput) : string {
-    const doc = parseDocument(content);
-    if (doc.contents) {
-        traverseYAMLNode(doc.contents, env);
-    }
-    return doc.toString();
-}
-
-/**
  * Recursively substitutes environment variables across maps, sequences, pairs, and scalars.
  */
 function traverseYAMLNode(node : unknown, env : DotenvParseOutput) : void {
@@ -569,7 +569,7 @@ function traverseYAMLNode(node : unknown, env : DotenvParseOutput) : void {
         for (const item of node.items) {
             traverseYAMLNode(item, env);
         }
-    } else if (isScalar(node) && typeof node.value === "string") {
+    } else if (isScalar(node) && typeof node.value === "string" && node.value.includes("$")) {
         node.value = envsubst(node.value, env);
     }
 }
@@ -594,23 +594,29 @@ function copyYAMLCommentsItems(items: any, srcItems: any) {
         return;
     }
 
-    // First pass - try to match items by their content
-    for (let i = 0; i < items.length; i++) {
-
-        const item: any = items[i];
-
-        // Try to find matching source item by content
-
-        // For map entries (Pair), match by key so modifying a nested value still
-        // preserves comments on the map key and unmodified sibling entries.
-        // For sequence items (non-Pair), match by serialized content.
-        const srcIndex = srcItems.findIndex((srcItem: any) => {
-            if (item instanceof Pair && srcItem instanceof Pair) {
-                return JSON.stringify(srcItem.key) === JSON.stringify(item.key);
+    // Index source items once in O(N) instead of O(N^2) findIndex + JSON.stringify
+    const pairIndexByKey = new Map<string, number>();
+    const itemIndexByContent = new Map<string, number>();
+    for (let j = 0; j < srcItems.length; j++) {
+        const srcItem: any = srcItems[j];
+        if (srcItem instanceof Pair) {
+            const k = JSON.stringify(srcItem.key);
+            if (!pairIndexByKey.has(k)) {
+                pairIndexByKey.set(k, j);
             }
-            return JSON.stringify(srcItem.value) === JSON.stringify(item.value) &&
-                JSON.stringify(srcItem.key) === JSON.stringify(item.key);
-        });
+        } else {
+            const k = `${JSON.stringify(srcItem.key)}\0${JSON.stringify(srcItem.value)}`;
+            if (!itemIndexByContent.has(k)) {
+                itemIndexByContent.set(k, j);
+            }
+        }
+    }
+
+    for (let i = 0; i < items.length; i++) {
+        const item: any = items[i];
+        const srcIndex = item instanceof Pair
+            ? (pairIndexByKey.get(JSON.stringify(item.key)) ?? -1)
+            : (itemIndexByContent.get(`${JSON.stringify(item.key)}\0${JSON.stringify(item.value)}`) ?? -1);
 
         if (srcIndex !== -1) {
 
