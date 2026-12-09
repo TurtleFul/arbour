@@ -108,6 +108,7 @@ async function mintAccessToken(scopes: ApiScope[]): Promise<string> {
 beforeAll(async () => {
     const db = initDb(":memory:");
     runMigrations(db.$client);
+    db.$client.run("INSERT INTO user (id, username, password, active) VALUES (1, 'admin', 'hash', 1)");
     const mock = createMockServer();
     httpServer = mock.httpServer;
     await new Promise<void>((resolve) => {
@@ -224,6 +225,38 @@ describe("REST API & OAuth 2.1 enforcement", () => {
             headers: { authorization: `Bearer ${readToken}` },
         });
         expect(opForbidden.status).toBe(403);
+    });
+
+    test("ignores X-Forwarded-Host when trustProxy is disabled and blocks cross-site disableAuth consent", async () => {
+        await setApiMcpSettings({
+            apiMcpEnabled: true,
+            apiAllowedScopes: [ "hosts:read" ],
+        });
+
+        // Spoofed X-Forwarded-Host must be ignored when trustProxy is off
+        const metaRes = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`, {
+            headers: {
+                "x-forwarded-host": "evil.example.com",
+                "x-forwarded-proto": "https",
+            },
+        });
+        expect(metaRes.status).toBe(200);
+        const meta = await metaRes.json() as { issuer: string };
+        expect(meta.issuer).not.toContain("evil.example.com");
+
+        // Enable disableAuth and verify cross-site POST to /oauth/authorize/decision is blocked
+        await Settings.set("disableAuth", true, "general");
+        const csrfRes = await fetch(`${baseUrl}/oauth/authorize/decision`, {
+            method: "POST",
+            headers: {
+                "content-type": "application/json",
+                "sec-fetch-site": "cross-site",
+                origin: "https://evil.example.com",
+            },
+            body: JSON.stringify({ approve: true }),
+        });
+        expect(csrfRes.status).toBe(403);
+        await Settings.set("disableAuth", false, "general");
     });
 });
 
