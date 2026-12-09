@@ -150,11 +150,11 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                     throw new Error("Terminal name must be a string.");
                 }
 
-                if (typeof rows !== "number") {
-                    throw new Error("Command must be a number.");
+                if (typeof rows !== "number" || !Number.isFinite(rows) || rows <= 0) {
+                    throw new Error("Rows must be a positive finite number.");
                 }
-                if (typeof cols !== "number") {
-                    throw new Error("Command must be a number.");
+                if (typeof cols !== "number" || !Number.isFinite(cols) || cols <= 0) {
+                    throw new Error("Cols must be a positive finite number.");
                 }
 
                 let terminal = Terminal.getTerminal(terminalName);

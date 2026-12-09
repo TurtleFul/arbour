@@ -47,4 +47,16 @@ describe("LimitQueue", () => {
         q.pushItem(2);
         expect(calls).toBe(0);
     });
+
+    test("evicts oldest items when total byte size exceeds maxBytes", () => {
+        const q = new LimitQueue<string>(100, 10, (s) => Buffer.byteLength(s, "utf8"));
+        q.pushItem("aaaa"); // 4
+        q.pushItem("bbbb"); // 8
+        q.pushItem("cccc"); // 12 -> evicts "aaaa", leaves 8
+        expect([ ...q ]).toEqual([ "bbbb", "cccc" ]);
+
+        // Single oversized chunk still stays as the sole entry (length > 1 guard)
+        q.pushItem("0123456789012345");
+        expect([ ...q ]).toEqual([ "0123456789012345" ]);
+    });
 });
