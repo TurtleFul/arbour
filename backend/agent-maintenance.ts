@@ -111,43 +111,55 @@ export class AgentMaintenance {
                 return networkData;
             }
 
-            const lines = res.stdout.split("\n");
+            const networkInfos: { ID: string; Name: string; CreatedAt: string; Driver: string; Scope: string }[] = [];
+            for (const line of res.stdout.split("\n")) {
+                if (line !== "") {
+                    networkInfos.push(JSON.parse(line));
+                }
+            }
 
-            for (let line of lines) {
-                if (line != "") {
-                    const networkInfo = JSON.parse(line);
+            // Batch-inspect all non-default networks in chunks of 50 instead of N sequential CLI forks
+            const inspectById = new Map<string, { Containers?: Record<string, unknown> }>();
+            const idsToInspect = networkInfos
+                .filter((n) => !defaultNetworks.has(n.Name))
+                .map((n) => n.ID);
 
-                    let inspectData = {
-                        Containers: {
-                            nodata: true
-                        }
-                    };
-
-                    if (!defaultNetworks.has(networkInfo.Name)) {
-                        const inspectRes = await exec("docker", [ "network", "inspect", "--format", "json", networkInfo.ID ]);
-
-                        if (inspectRes.exitCode === 0 && inspectRes.stdout) {
-                            const parsed = JSON.parse(inspectRes.stdout);
-                            if (Array.isArray(parsed) && parsed[0]) {
-                                inspectData = parsed[0];
+            const BATCH_SIZE = 50;
+            for (let i = 0; i < idsToInspect.length; i += BATCH_SIZE) {
+                const batch = idsToInspect.slice(i, i + BATCH_SIZE);
+                const inspectRes = await exec("docker", [ "network", "inspect", "--format", "json", ...batch ]);
+                if (inspectRes.exitCode === 0 && inspectRes.stdout) {
+                    const parsed = JSON.parse(inspectRes.stdout);
+                    if (Array.isArray(parsed)) {
+                        for (const item of parsed) {
+                            if (item && typeof item.Id === "string") {
+                                inspectById.set(item.Id, item);
+                                // docker network ls may report a short 12-char ID
+                                inspectById.set(item.Id.slice(0, 12), item);
                             }
                         }
                     }
-
-                    networkData.data.push({
-                        id: networkInfo.ID,
-                        actionIds: {},
-                        values: {
-                            Name: networkInfo.Name,
-                            Created: networkInfo.CreatedAt,
-                            Driver: networkInfo.Driver,
-                            Scope: networkInfo.Scope
-                        },
-                        dangling: Object.keys(inspectData?.Containers ?? {}).length === 0,
-                        danglingLabel: "dangling",
-                        excludedActions: []
-                    });
                 }
+            }
+
+            for (const networkInfo of networkInfos) {
+                const inspectData = defaultNetworks.has(networkInfo.Name)
+                    ? { Containers: { nodata: true } }
+                    : (inspectById.get(networkInfo.ID) ?? { Containers: { nodata: true } });
+
+                networkData.data.push({
+                    id: networkInfo.ID,
+                    actionIds: {},
+                    values: {
+                        Name: networkInfo.Name,
+                        Created: networkInfo.CreatedAt,
+                        Driver: networkInfo.Driver,
+                        Scope: networkInfo.Scope
+                    },
+                    dangling: Object.keys(inspectData?.Containers ?? {}).length === 0,
+                    danglingLabel: "dangling",
+                    excludedActions: []
+                });
             }
         } catch (e) {
             log.error("getNetworkData", e);
@@ -163,58 +175,68 @@ export class AgentMaintenance {
         };
 
         try {
-            const danglingRes = await exec("docker", [ "volume", "ls", "--format", "json", "-f", "dangling=true" ]);
+            const [ danglingRes, res ] = await Promise.all([
+                exec("docker", [ "volume", "ls", "--format", "json", "-f", "dangling=true" ]),
+                exec("docker", [ "volume", "ls", "--format", "json" ]),
+            ]);
 
-            const danglingVolumes = new Set();
+            const danglingVolumes = new Set<string>();
             if (danglingRes.stdout) {
-                const lines = danglingRes.stdout.split("\n");
-                for (let line of lines) {
-                    if (line != "") {
+                for (const line of danglingRes.stdout.split("\n")) {
+                    if (line !== "") {
                         const danglingVolume = JSON.parse(line);
                         danglingVolumes.add(danglingVolume.Name);
                     }
                 }
             }
 
-            const res = await exec("docker", [ "volume", "ls", "--format", "json" ]);
-
             if (!res.stdout) {
                 return volumeData;
             }
 
-            const lines = res.stdout.split("\n");
+            const volumeInfos: { Name: string; Driver: string; Scope: string; Size: string }[] = [];
+            for (const line of res.stdout.split("\n")) {
+                if (line !== "") {
+                    volumeInfos.push(JSON.parse(line));
+                }
+            }
 
-            for (let line of lines) {
-                if (line != "") {
-                    const volumeInfo = JSON.parse(line);
-
-                    const inspectRes = await exec("docker", [ "volume", "inspect", "--format", "json", volumeInfo.Name ]);
-
-                    let inspectData = {
-                        CreatedAt: ""
-                    };
-                    if (inspectRes.exitCode === 0 && inspectRes.stdout) {
-                        const parsed = JSON.parse(inspectRes.stdout);
-                        if (Array.isArray(parsed) && parsed[0]) {
-                            inspectData = parsed[0];
+            // Batch-inspect all volumes in chunks of 50 instead of N sequential CLI forks
+            const inspectByName = new Map<string, { CreatedAt?: string }>();
+            const namesToInspect = volumeInfos.map((v) => v.Name);
+            const BATCH_SIZE = 50;
+            for (let i = 0; i < namesToInspect.length; i += BATCH_SIZE) {
+                const batch = namesToInspect.slice(i, i + BATCH_SIZE);
+                const inspectRes = await exec("docker", [ "volume", "inspect", "--format", "json", ...batch ]);
+                if (inspectRes.exitCode === 0 && inspectRes.stdout) {
+                    const parsed = JSON.parse(inspectRes.stdout);
+                    if (Array.isArray(parsed)) {
+                        for (const item of parsed) {
+                            if (item && typeof item.Name === "string") {
+                                inspectByName.set(item.Name, item);
+                            }
                         }
                     }
-
-                    volumeData.data.push({
-                        id: volumeInfo.Name,
-                        actionIds: {},
-                        values: {
-                            Name: volumeInfo.Name,
-                            Created: inspectData.CreatedAt,
-                            Driver: volumeInfo.Driver,
-                            Scope: volumeInfo.Scope,
-                            Size: [ volumeInfo.Size, this.getByteSize(volumeInfo.Size) ]
-                        },
-                        dangling: danglingVolumes.has(volumeInfo.Name),
-                        danglingLabel: "dangling",
-                        excludedActions: []
-                    });
                 }
+            }
+
+            for (const volumeInfo of volumeInfos) {
+                const inspectData = inspectByName.get(volumeInfo.Name) ?? { CreatedAt: "" };
+
+                volumeData.data.push({
+                    id: volumeInfo.Name,
+                    actionIds: {},
+                    values: {
+                        Name: volumeInfo.Name,
+                        Created: inspectData.CreatedAt ?? "",
+                        Driver: volumeInfo.Driver,
+                        Scope: volumeInfo.Scope,
+                        Size: [ volumeInfo.Size, this.getByteSize(volumeInfo.Size) ]
+                    },
+                    dangling: danglingVolumes.has(volumeInfo.Name),
+                    danglingLabel: "dangling",
+                    excludedActions: []
+                });
             }
         } catch (e) {
             log.error("getVolumeData", e);

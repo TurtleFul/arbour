@@ -3,30 +3,44 @@ import crypto from "crypto";
 const saltRounds = 10;
 
 /**
- * Hash a password
- * @param {string} password Password to hash
- * @returns {string} Hash
+ * Hash a password asynchronously using Bun's native bcrypt implementation
+ * (avoids blocking the event loop while remaining compatible with existing $2a$/$2b$ hashes).
  */
-export function generatePasswordHash(password : string) {
-    return bcrypt.hashSync(password, saltRounds);
+export async function generatePasswordHash(password : string): Promise<string> {
+    if (password.length === 0) {
+        return await bcrypt.hash(password, saltRounds);
+    }
+    return await Bun.password.hash(password, {
+        algorithm: "bcrypt",
+        cost: saltRounds,
+    });
 }
 
 /**
- * Verify a password against a hash
- * @param {string} password Password to verify
- * @param {string} hash Hash to verify against
- * @returns {boolean} Does the password match the hash?
+ * Verify a password against a bcrypt hash asynchronously.
  */
-export function verifyPassword(password : string, hash : string) {
-    return bcrypt.compareSync(password, hash);
+export async function verifyPassword(password : string, hash : string): Promise<boolean> {
+    if (!hash) {
+        return false;
+    }
+    if (password.length === 0) {
+        try {
+            return await bcrypt.compare(password, hash);
+        } catch {
+            return false;
+        }
+    }
+    try {
+        return await Bun.password.verify(password, hash);
+    } catch {
+        return false;
+    }
 }
 
 /**
  * Does the hash need to be rehashed?
- * @param {string} hash Hash to check
- * @returns {boolean} Needs to be rehashed?
  */
-export function needRehashPassword(hash : string) : boolean {
+export function needRehashPassword(_hash : string) : boolean {
     return false;
 }
 

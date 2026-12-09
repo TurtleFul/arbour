@@ -112,7 +112,7 @@ export async function doubleCheckPassword(socket: ArbourSocket, currentPassword:
         .where(and(eq(userTable.id, socket.userID), eq(userTable.active, true)))
         .get();
 
-    if (!row || !verifyPassword(currentPassword, row.password ?? "")) {
+    if (!row || !(await verifyPassword(currentPassword, row.password ?? ""))) {
         throw new Error("Incorrect current password");
     }
 

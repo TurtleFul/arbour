@@ -135,7 +135,7 @@ describe("doubleCheckPassword", () => {
 
     async function insertUser(active: boolean, password: string): Promise<number> {
         const db = (await import("../db/index")).getDb();
-        const hash = generatePasswordHash(password);
+        const hash = await generatePasswordHash(password);
         const result = db.insert(userTable).values({
             username: "testuser",
             password: hash,
