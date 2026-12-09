@@ -1,0 +1,184 @@
+import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { connectSocket, spawnTestServer } from "./helpers/server-harness";
+import type { TestServerHandle, TestSocketClient } from "./helpers/server-harness";
+
+interface BasicRes {
+    ok: boolean;
+    msg?: string;
+    token?: string;
+    data?: Record<string, unknown>;
+    settings?: Record<string, unknown>;
+    stack?: Record<string, unknown>;
+}
+
+describe("Socket.IO protocol & fake-Docker integration", () => {
+    let server: TestServerHandle;
+    const clients: TestSocketClient[] = [];
+
+    const openClient = async () => {
+        const c = await connectSocket(server.baseUrl);
+        clients.push(c);
+        return c;
+    };
+
+    beforeAll(async () => {
+        server = await spawnTestServer({ prefix: "arbour-int-socket-" });
+    });
+
+    afterAll(async () => {
+        for (const c of clients) {
+            c.close();
+        }
+        if (server) {
+            await server.stop();
+        }
+    });
+
+    test("auth lifecycle: needSetup -> guard unauth -> setup -> login & loginByToken", async () => {
+        const client = await openClient();
+
+        // 1. Fresh server requires setup
+        const needSetup = await new Promise<boolean>((resolve) => {
+            client.socket.emit("needSetup", (val: boolean) => resolve(val));
+        });
+        expect(needSetup).toBe(true);
+
+        // 2. Unauthenticated client is rejected from protected handlers
+        const unauthSettings = await client.emitAck<BasicRes>("getSettings");
+        expect(unauthSettings.ok).toBe(false);
+
+        // AgentProxySocketHandler silently drops unauthenticated `agent` events without mutating disk
+        client.socket.emit(
+            "agent",
+            "",
+            "saveStack",
+            "blocked-stack",
+            "services:\n  app:\n    image: alpine\n",
+            "",
+            true
+        );
+        await Bun.sleep(150);
+        expect(fs.existsSync(path.join(server.stacksDir, "blocked-stack"))).toBe(false);
+
+        // 3. Complete setup
+        const setupRes = await client.emitAck<BasicRes>("setup", "admin", "IntTestPass123!");
+        expect(setupRes.ok).toBe(true);
+
+        // 4. Subsequent needSetup is false
+        const needSetupAfter = await new Promise<boolean>((resolve) => {
+            client.socket.emit("needSetup", (val: boolean) => resolve(val));
+        });
+        expect(needSetupAfter).toBe(false);
+
+        // 5. Fresh socket rejects bad password and accepts valid login
+        const client2 = await openClient();
+        const badLogin = await client2.emitAck<BasicRes>("login", {
+            username: "admin",
+            password: "WrongPassword!",
+        });
+        expect(badLogin.ok).toBe(false);
+
+        const goodLogin = await client2.emitAck<BasicRes>("login", {
+            username: "admin",
+            password: "IntTestPass123!",
+        });
+        expect(goodLogin.ok).toBe(true);
+        expect(typeof goodLogin.token).toBe("string");
+
+        // 6. Fresh socket can authenticate via loginByToken
+        const client3 = await openClient();
+        const tokenLogin = await client3.emitAck<BasicRes>("loginByToken", goodLogin.token);
+        expect(tokenLogin.ok).toBe(true);
+    });
+
+    test("stack CRUD, path traversal validation, and fake-Docker deploy error propagation", async () => {
+        const client = await openClient();
+        const loginRes = await client.emitAck<BasicRes>("login", {
+            username: "admin",
+            password: "IntTestPass123!",
+        });
+        expect(loginRes.ok).toBe(true);
+
+        // 1. Reject invalid stack names (path traversal)
+        const badNameRes = await client.emitAgentAck<BasicRes>(
+            "",
+            "saveStack",
+            "../escape",
+            "services:\n  web:\n    image: alpine\n",
+            "",
+            true
+        );
+        expect(badNameRes.ok).toBe(false);
+
+        // 2. Save a valid stack
+        const yaml = "services:\n  web:\n    image: busybox:stable\n";
+        const saveRes = await client.emitAgentAck<BasicRes>("", "saveStack", "alpha-app", yaml, "FOO=bar\n", true);
+        expect(saveRes.ok).toBe(true);
+        expect(fs.existsSync(path.join(server.stacksDir, "alpha-app", "compose.yaml"))).toBe(true);
+        expect(fs.readFileSync(path.join(server.stacksDir, "alpha-app", ".env"), "utf-8")).toBe("FOO=bar\n");
+
+        // 3. Read back via getStack
+        const getRes = await client.emitAgentAck<BasicRes>("", "getStack", "alpha-app");
+        expect(getRes.ok).toBe(true);
+        expect(getRes.stack?.name).toBe("alpha-app");
+        expect(getRes.stack?.composeYAML).toBe(yaml);
+        expect(getRes.stack?.composeENV).toBe("FOO=bar\n");
+
+        // 4. Deploy fails cleanly when fake docker returns non-zero exit code
+        server.fakeDocker.setRules([
+            {
+                match: "compose up",
+                exitCode: 1,
+                stderr: "simulated daemon error\n",
+            },
+        ]);
+        const failDeploy = await client.emitAgentAck<BasicRes>("", "deployStack", "alpha-app", yaml, "FOO=bar\n", false);
+        expect(failDeploy.ok).toBe(false);
+
+        // 5. Deploy succeeds when fake docker returns 0
+        server.fakeDocker.setRules([]);
+        server.fakeDocker.clearInvocations();
+        const okDeploy = await client.emitAgentAck<BasicRes>("", "deployStack", "alpha-app", yaml, "FOO=bar\n", false);
+        expect(okDeploy.ok).toBe(true);
+        const invocations = server.fakeDocker.getInvocations();
+        expect(invocations.some((args) => args.includes("compose") && args.includes("up"))).toBe(true);
+
+        // 6. Delete removes stack directory
+        const delRes = await client.emitAgentAck<BasicRes>("", "deleteStack", "alpha-app");
+        expect(delRes.ok).toBe(true);
+        expect(fs.existsSync(path.join(server.stacksDir, "alpha-app"))).toBe(false);
+    });
+
+    test("settings & API/MCP Socket.IO handlers persist values", async () => {
+        const client = await openClient();
+        const loginRes = await client.emitAck<BasicRes>("login", {
+            username: "admin",
+            password: "IntTestPass123!",
+        });
+        expect(loginRes.ok).toBe(true);
+
+        const setSettingsRes = await client.emitAck<BasicRes>(
+            "setSettings",
+            { primaryHostname: "int.arbour.test" },
+            "IntTestPass123!"
+        );
+        expect(setSettingsRes.ok).toBe(true);
+
+        const getSettingsRes = await client.emitAck<BasicRes>("getSettings");
+        expect(getSettingsRes.ok).toBe(true);
+        expect(getSettingsRes.data?.primaryHostname).toBe("int.arbour.test");
+
+        const setApiRes = await client.emitAck<BasicRes>("setApiMcpSettings", {
+            apiMcpEnabled: true,
+            apiExternalUrl: "https://arbour.example.test",
+        });
+        expect(setApiRes.ok).toBe(true);
+
+        const getApiRes = await client.emitAck<BasicRes>("getApiMcpSettings");
+        expect(getApiRes.ok).toBe(true);
+        expect(getApiRes.settings?.apiMcpEnabled).toBe(true);
+        expect(getApiRes.settings?.apiExternalUrl).toBe("https://arbour.example.test");
+    });
+});
