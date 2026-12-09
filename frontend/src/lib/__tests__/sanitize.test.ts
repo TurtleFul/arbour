@@ -37,4 +37,11 @@ describe("renderSafeMarkdown", () => {
         expect(html).toContain("&lt;script&gt;");
         expect(html).toContain("href=\"https://example.com\"");
     });
+
+    test("sanitizes unsafe markdown image URLs and allows https images", () => {
+        const html = renderSafeMarkdown("![bad](javascript:alert(1)) ![data](data:image/svg+xml,<svg/>) ![ok](https://example.com/a.png)");
+        expect(html).not.toContain("javascript:");
+        expect(html).not.toContain("data:image");
+        expect(html).toContain("<img src=\"https://example.com/a.png\" alt=\"ok\" />");
+    });
 });

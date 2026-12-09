@@ -117,8 +117,10 @@ function mainTerminalConfig() {
             }
             const buffer = terminalInputBuffer;
             removeInput();
-            socketStore.emitAgent(endpoint, "terminalInput", name, buffer + e.key, (err: { msg: string }) => {
-                socketStore.toastError(err.msg);
+            socketStore.emitAgent(endpoint, "terminalInput", name, buffer + e.key, (res: { ok?: boolean; msg?: string }) => {
+                if (res && !res.ok && res.msg) {
+                    socketStore.toastError(res.msg);
+                }
             });
         } else if (code === 127) {
             if (cursorPosition > 0) {
@@ -160,7 +162,7 @@ $effect(() => {
     if (name_ !== boundName || ep_ !== boundEndpoint) {
         bind(ep_, name_);
     } else {
-        clearTerminal();
+        terminal.reset();
         bind(ep_, name_);
     }
 });

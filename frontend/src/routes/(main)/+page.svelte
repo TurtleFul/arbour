@@ -84,8 +84,8 @@ function addAgent() {
 
 function removeAgent(agent: AgentData) {
     socketStore.getSocket().emit("removeAgent", agent.url, (res: SocketRes) => {
+        socketStore.toastRes(res);
         if (res.ok) {
-            socketStore.toastRes(res);
             delete (socketStore.allAgentStackList as Record<string, unknown>)[agent.endpoint];
         }
     });

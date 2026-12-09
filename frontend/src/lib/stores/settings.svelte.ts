@@ -36,7 +36,9 @@ class SettingsStore {
         }
         socketStore.getSocket().emit("setSettings", this.settings, currentPassword, (res: SocketRes) => {
             socketStore.toastRes(res);
-            this.load();
+            if (res.ok) {
+                this.load();
+            }
             callback?.(res);
         });
     }
