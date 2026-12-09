@@ -1,7 +1,7 @@
 import express from "express";
 import type { Express, Response, Router as ExpressRouter } from "express";
 import type { ArbourServer } from "../arbour-server";
-import type { AutoUpdateMode, EventTrigger } from "../db/schema";
+import type { AutoUpdateMode } from "../db/schema";
 import { Router } from "../router";
 import { ValidationError } from "../util-server";
 import type { ServiceAction, StackAction } from "../services/stack-service";
@@ -12,10 +12,6 @@ import type { OAuthRequest } from "./oauth-router";
 const VALID_STACK_ACTIONS = new Set<StackAction>([ "deploy", "start", "stop", "restart", "down", "update" ]);
 const VALID_SERVICE_ACTIONS = new Set<ServiceAction>([ "start", "stop", "restart", "recreate", "update" ]);
 const VALID_AUTO_UPDATE_MODES = new Set<AutoUpdateMode>([ "disabled", "immediate", "scheduled" ]);
-
-function getTrigger(req: OAuthRequest): EventTrigger {
-    return req.headers["x-arbour-trigger"] === "mcp" ? "mcp" : "api";
-}
 
 function sendApiError(res: Response, err: unknown): void {
     if (err instanceof ValidationError) {
@@ -226,7 +222,7 @@ export class ApiRouter extends Router {
                     composeENV: typeof body.composeENV === "string" ? body.composeENV : "",
                     isAdd: true,
                     deploy: body.deploy === true,
-                    trigger: getTrigger(req),
+                    trigger: "api",
                 });
                 res.status(201).json({ ok: true,
                     data: result });
@@ -250,7 +246,7 @@ export class ApiRouter extends Router {
                     composeENV: typeof body.composeENV === "string" ? body.composeENV : undefined,
                     isAdd: false,
                     deploy: body.deploy === true,
-                    trigger: getTrigger(req),
+                    trigger: "api",
                 });
                 res.json({ ok: true,
                     data: result });
@@ -309,7 +305,7 @@ export class ApiRouter extends Router {
                 const result = await server.stackService.runStackAction(host, name, action, {
                     pruneAfterUpdate: body.pruneAfterUpdate === true,
                     pruneAllAfterUpdate: body.pruneAllAfterUpdate === true,
-                    trigger: getTrigger(req),
+                    trigger: "api",
                 });
                 res.json({ ok: true,
                     data: { host,
@@ -341,7 +337,7 @@ export class ApiRouter extends Router {
                     const result = await server.stackService.runServiceAction(host, name, service, action, {
                         pruneAfterUpdate: body.pruneAfterUpdate === true,
                         pruneAllAfterUpdate: body.pruneAllAfterUpdate === true,
-                        trigger: getTrigger(req),
+                        trigger: "api",
                     });
                     res.json({ ok: true,
                         data: { host,
