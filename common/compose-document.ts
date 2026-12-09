@@ -378,6 +378,15 @@ export class ComposeService extends ComposeMap {
         this.set("image", image);
     }
 
+    /** Raw (unsubstituted) image string from YAML, preserving `${VAR}` references for edit inputs. */
+    get rawImage(): string {
+        return this.get("image", "");
+    }
+
+    set rawImage(image: string) {
+        this.set("image", image);
+    }
+
     get imageName(): string {
         if (!this.image) {
             return "";

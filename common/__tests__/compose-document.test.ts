@@ -279,6 +279,17 @@ services:
         const raw = doc.services.getService("web").get("image");
         expect(raw).toContain("${TAG}");
     });
+
+    test("rawImage getter preserves ${VAR} and setter updates YAML without clobbering vars", () => {
+        const doc = new ComposeDocument(COMPOSE_WITH_VARS, "TAG=1.25");
+        const svc = doc.services.getService("web");
+        expect(svc.image).toBe("nginx:1.25");
+        expect(svc.rawImage).toBe("nginx:${TAG}");
+
+        svc.rawImage = "nginx:${TAG}-alpine";
+        expect(svc.rawImage).toBe("nginx:${TAG}-alpine");
+        expect(doc.toYAML()).toContain("nginx:${TAG}-alpine");
+    });
 });
 
 // ---------------------------------------------------------------------------
