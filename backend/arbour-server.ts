@@ -631,7 +631,7 @@ export class ArbourServer {
      */
     async initJWTSecret(): Promise<void> {
         const db = getDb();
-        const secret = generatePasswordHash(genSecret());
+        const secret = await generatePasswordHash(genSecret());
         const existing = db.select({ id: settingTable.id })
             .from(settingTable)
             .where(eq(settingTable.key, "jwtSecret"))
@@ -652,16 +652,37 @@ export class ArbourServer {
         }
     }
 
+    private imageCheckPromise: Promise<void> | null = null;
+
     async checkForImageUpdates(): Promise<void> {
-        const stackList = await Stack.getStackList(this, true);
-        for (const stack of stackList.values()) {
-            if (stack.isManagedByArbour) {
-                await stack.updateImageInfos();
-                await this.autoUpdateManager.onImageUpdateDetected(stack);
-            }
+        if (this.imageCheckPromise) {
+            return await this.imageCheckPromise;
         }
-        this.sendStackList();
-        log.info("checkImageUpdates", "Check for image updates finished.");
+
+        this.imageCheckPromise = (async () => {
+            const stackList = await Stack.getStackList(this, true);
+            const managed = [ ...stackList.values() ].filter((s) => s.isManagedByArbour);
+            const CONCURRENCY = 4;
+            let idx = 0;
+
+            const worker = async () => {
+                while (idx < managed.length) {
+                    const stack = managed[idx++];
+                    await stack.updateImageInfos();
+                    await this.autoUpdateManager.onImageUpdateDetected(stack);
+                }
+            };
+
+            await Promise.all(
+                Array.from({ length: Math.min(CONCURRENCY, managed.length) }, () => worker())
+            );
+            this.sendStackList();
+            log.info("checkImageUpdates", "Check for image updates finished.");
+        })().finally(() => {
+            this.imageCheckPromise = null;
+        });
+
+        return await this.imageCheckPromise;
     }
 
     async updateAvailableStackImageUpdates(updatePeriod: number) {
