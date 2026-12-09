@@ -2,6 +2,54 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] — 2026-12-09
+
+A major hardening, performance, resilience, and UX release covering 20 PRs (#47–#68) across data safety, multi-host stability, backend/frontend speed, security, accessibility, and automated testing.
+
+### Added
+- **Unsaved-changes guards & destructive confirmations (#58)**:
+  - Added `beforeNavigate` and `beforeunload` dirty-edit guards on the Compose editor so unsaved YAML/ENV edits are not accidentally lost.
+  - Added confirmation dialogs for `downStack` and OAuth grant revocation, displayed the stack name in the delete confirmation dialog, and fixed Escape handling (`onno`) in `Confirm.svelte`.
+- **Accessibility & keyboard navigation (#65)**:
+  - Added ARIA live regions (`aria-live="polite"`, `role="alert"`/`role="status"`) for toast notifications, connection-loss banners, YAML errors, and OAuth consent errors.
+  - Added accessible `aria-label` / `aria-expanded` / `aria-pressed` attributes on icon-only controls across the header, stack list, compose editor, container stats, logs, and Docker artefact tables.
+  - Added modal focus restoration on `<dialog>` close, keyboard-accessible sortable table headers (`aria-sort`), `Escape` + click-outside dismissal on dropdowns and fullscreen logs, and global `:focus-visible` and `prefers-reduced-motion` styles.
+- **Playwright E2E test suite, integration tests & PR CI (#55)**:
+  - Added end-to-end browser tests covering first-run setup & auth, Docker resource inspection, settings persistence, stack import, full busybox stack lifecycle, and a 6-theme × 9-route WCAG 2.1 AA contrast & layout audit.
+  - Added Socket.IO and multi-host integration tests and enabled required `CI` + `E2E (Playwright)` checks on pull requests.
+
+### Changed
+- **Backend performance (#54, #60, #63)**:
+  - `McpRouter` now calls `StackService` directly instead of making loopback HTTP `fetch()` requests (removing the spoofable `x-arbour-trigger` header).
+  - Batched `docker network inspect` and `docker volume inspect` into single CLI calls instead of per-item N+1 subprocesses.
+  - Deduplicated concurrent `skopeo` image update checks with single-flight coalescing and switched password hashing to async `Bun.password` (with empty-password `bcryptjs` fallback).
+  - Optimized `ComposeDocument` to parse YAML once (using `doc.clone()` instead of triple-parsing) and reduced comment copying from O(N²) to O(N) via `Map` indexing.
+- **Frontend bundle & runtime performance (#64)**:
+  - Split `renderSafeMarkdown` out of `sanitize.ts` into `markdown.ts` so `marked` is no longer bundled into `ComposePage`.
+  - Lazy-mounted XTerm in `ProgressTerminal.svelte` only when a stack action actually runs.
+  - Removed `{#key isEditMode}` around `CodeEditor` (preserving undo history & scroll position), eliminated duplicate initial `getStack` fetches, paused polling on hidden/disconnected tabs, hoisted log timestamp regexes, and debounced `ResizeObserver` resizes.
+
+### Security
+- **OAuth & proxy hardening (#56)**:
+  - Made OAuth refresh-token rotation atomic, enforced `user.active` checks, gated `X-Forwarded-*` headers behind `trustProxy`, and blocked cross-site `disableAuth` consent requests.
+- **Filesystem, shell, JWT & 2FA hardening (#61)**:
+  - Hardened symlink, unmanaged-stack, and `importStack` path checks, allowlisted container terminal shells, pinned JWTs to `HS256` with a 30-day expiry, made 2FA consumption atomic with rate limiting, and stopped valid `loginByToken` calls from charging `loginRateLimiter`.
+- **Secret file permissions (#49)**: `.env` files are now written with `0600` permissions.
+
+### Fixed
+- **Data safety & YAML fidelity (#48, #49, #51, #52)**:
+  - Switched compose and `.env` writes to atomic temp-file + `fsync` + `rename`, preserved `.env` on API/MCP stack updates, and added failed-deploy rollback cleanup.
+  - Prevented the YAML editor from overwriting edits on blur, preserved `${VAR}` image references (`ComposeService.rawImage`), and validated YAML synchronously before save/deploy.
+  - Added per-stack mutex locks (`Stack.withStackLock`), unique random validation temp files, stack cache eviction on delete, and skipped stopped services in `autoUpdateService`.
+  - Configured SQLite `PRAGMA`s before migrations with `busy_timeout = 5000`, transactional versioned `_migrations`, performance indexes (`0004_indexes.sql`), and 90-day event-log pruning.
+- **Process bounds, multi-host & reconnect resilience (#47, #53, #57, #59)**:
+  - Added default 60s timeouts, `SIGTERM`→`SIGKILL` escalation, and UTF-8-safe output byte caps to `spawn.exec()`, `Terminal`, and `LimitQueue`.
+  - Fixed remote `StackService.inspectContainer` reading `inspectData ?? data`, resolved `HostConnectionPool` login/disconnect races, added `AgentProxy` error acks and clean shutdown, and recovered terminals & stuck UI states on Socket.IO reconnect.
+- **UX, themes & forms (#50, #61, #66, #68)**:
+  - Fixed broken CSS variables, missing utility classes, and native modals on the Home Dashboard, and replaced hardcoded CodeMirror colors with WCAG AA `--arbour-code-*` syntax tokens across all 6 themes.
+  - Reset sensitive state and added form submission & inline error feedback in `TwoFADialog.svelte`, isolated the Disable Auth password without optimistic mutation, deduplicated and capped toasts with proper `--arbour-text-on-info` contrast, added Retry states for failed stack/event-log loads, added a Back button & autofocus on 2FA login, and added an HTTP LAN clipboard fallback.
+  - Fixed floating labels colliding with typed text on the Login and first-run Setup forms (#67).
+
 ## [0.8.1] — 2026-12-07
 
 ### Changed
