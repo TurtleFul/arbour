@@ -21,8 +21,9 @@ export class Terminal {
 
     protected _pty? : IPty;
     protected server : ArbourServer;
-    protected buffer : LimitQueue<string> = new LimitQueue(100);
+    protected buffer : LimitQueue<string> = new LimitQueue(100, 256 * 1024, (s) => Buffer.byteLength(s, "utf8"));
     protected _name : string;
+    protected forceKillTimer? : ReturnType<typeof setTimeout>;
 
     protected file : string;
     protected args : string[];
@@ -46,6 +47,10 @@ export class Terminal {
         this.args = Array.isArray(args) ? args : [ args ];
         this.cwd = cwd;
 
+        const existing = Terminal.terminalMap.get(this.name);
+        if (existing && existing !== this) {
+            existing.close();
+        }
         Terminal.terminalMap.set(this.name, this);
     }
 
@@ -169,6 +174,10 @@ export class Terminal {
 
         clearInterval(this.keepAliveInterval);
         clearInterval(this.kickDisconnectedClientsInterval);
+        if (this.forceKillTimer) {
+            clearTimeout(this.forceKillTimer);
+            this.forceKillTimer = undefined;
+        }
 
         this._pty = undefined;
 
@@ -205,17 +214,45 @@ export class Terminal {
     }
 
     public resize(cols: number, rows: number) {
-        this._cols = cols;
-        this._rows = rows;
-        this._pty?.resize(cols, rows);
+        if (!Number.isFinite(cols) || !Number.isFinite(rows)) {
+            return;
+        }
+        const safeCols = Math.min(500, Math.max(1, Math.floor(cols)));
+        const safeRows = Math.min(500, Math.max(1, Math.floor(rows)));
+        this._cols = safeCols;
+        this._rows = safeRows;
+        this._pty?.resize(safeCols, safeRows);
     }
 
     close() {
         clearInterval(this.keepAliveInterval);
         clearInterval(this.kickDisconnectedClientsInterval);
-        this._pty?.kill("SIGTERM");
         if (!this._pty) {
             Terminal.terminalMap.delete(this.name);
+            return;
+        }
+        const pty = this._pty;
+        try {
+            pty.kill("SIGTERM");
+        } catch {
+            // ignore if already exited
+        }
+        if (!this.forceKillTimer) {
+            this.forceKillTimer = setTimeout(() => {
+                this.forceKillTimer = undefined;
+                if (this._pty === pty) {
+                    try {
+                        pty.kill("SIGKILL");
+                    } catch {
+                        // ignore
+                    }
+                    this._pty = undefined;
+                    if (Terminal.terminalMap.get(this.name) === this) {
+                        Terminal.terminalMap.delete(this.name);
+                    }
+                }
+            }, 5_000);
+            this.forceKillTimer.unref?.();
         }
     }
 
@@ -231,7 +268,15 @@ export class Terminal {
         return terminal;
     }
 
-    public static exec(server : ArbourServer, socket : ArbourSocket | undefined, terminalName : string, file : string, args : string | string[], cwd : string) : Promise<number> {
+    public static exec(
+        server : ArbourServer,
+        socket : ArbourSocket | undefined,
+        terminalName : string,
+        file : string,
+        args : string | string[],
+        cwd : string,
+        timeoutMs = 600_000
+    ) : Promise<number> {
         return new Promise((resolve, reject) => {
             if (Terminal.terminalMap.has(terminalName)) {
                 reject(new ValidationError("Another operation is already running, please try again later."));
@@ -246,8 +291,27 @@ export class Terminal {
                 terminal.join(socket);
             }
 
+            let settled = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            if (timeoutMs > 0) {
+                timer = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        terminal.close();
+                        reject(new Error(`Terminal command timed out after ${timeoutMs}ms`));
+                    }
+                }, timeoutMs);
+                timer.unref?.();
+            }
+
             terminal.onExit((exitCode : number) => {
-                resolve(exitCode);
+                if (timer) {
+                    clearTimeout(timer);
+                }
+                if (!settled) {
+                    settled = true;
+                    resolve(exitCode);
+                }
             });
             terminal.start();
         });

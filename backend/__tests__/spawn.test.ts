@@ -40,4 +40,29 @@ describe("exec", () => {
         expect(lines).toContain("line1");
         expect(lines).toContain("line2");
     });
+
+    test("caps stdout to maxBufferBytes (leading)", async () => {
+        const { stdout, stdoutTruncated } = await exec("sh", [ "-c", "printf '0123456789abcdef'" ], {
+            maxBufferBytes: 8,
+        });
+        expect(stdout).toBe("01234567");
+        expect(stdoutTruncated).toBe(true);
+    });
+
+    test("caps stdout to maxBufferBytes with keepTail=true without splitting UTF-8", async () => {
+        // Each emoji is 4 bytes in UTF-8; 6 emojis = 24 bytes. Capping to 10 bytes should drop leading continuation bytes cleanly.
+        const { stdout, stdoutTruncated } = await exec("sh", [ "-c", "printf '🔥🚀🔥🚀🔥🚀'" ], {
+            maxBufferBytes: 10,
+            keepTail: true,
+        });
+        expect(stdoutTruncated).toBe(true);
+        expect(stdout).not.toContain("\uFFFD");
+        expect(stdout.endsWith("🔥🚀")).toBe(true);
+    });
+
+    test("rejects when command exceeds timeoutMs", async () => {
+        await expect(
+            exec("sleep", [ "5" ], { timeoutMs: 100 })
+        ).rejects.toThrow("Command timed out after 100ms");
+    });
 });
