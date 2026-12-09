@@ -509,6 +509,17 @@ button, .btn {
     }
 }
 
+.btn-outline-danger {
+    color: var(--arbour-danger);
+    background-color: transparent;
+    border-color: var(--arbour-danger);
+    &:hover, &:active, &:focus, &.active {
+        color: var(--arbour-text-on-danger);
+        background-color: var(--arbour-danger);
+        border-color: var(--arbour-danger);
+    }
+}
+
 .btn-success {
     color: var(--arbour-text-on-primary);
     background-color: var(--arbour-success);
@@ -813,6 +824,12 @@ dialog::backdrop {
     border-color: var(--arbour-danger);
 }
 
+.alert-secondary {
+    color: var(--arbour-text);
+    background-color: var(--arbour-bg-deep);
+    border-color: var(--arbour-border);
+}
+
 .alert-heading { font-weight: 600; margin-bottom: 0.25rem; }
 
 /* ─── Nav pills ───────────────────────────────────────────────────────────── */
@@ -1003,9 +1020,13 @@ dialog::backdrop {
 .fs-5 { font-size: 1.25rem; }
 .fs-6 { font-size: 1rem; }
 
-.fw-bold   { font-weight: 700; }
-.fw-normal { font-weight: 400; }
-.fw-light  { font-weight: 300; }
+.fw-bold     { font-weight: 700; }
+.fw-semibold { font-weight: 600; }
+.fw-normal   { font-weight: 400; }
+.fw-light    { font-weight: 300; }
+
+.font-monospace { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+.small          { font-size: 0.875em; }
 
 /* ─── Display utilities ───────────────────────────────────────────────────── */
 

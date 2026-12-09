@@ -9,6 +9,7 @@ import { StackStatusInfo } from "../../../../common/util-common";
 import type { AgentData, SimpleStackData } from "../../../../common/types";
 import Icon from "#lib/components/Icon.svelte";
 import Confirm from "#lib/components/Confirm.svelte";
+import { modal } from "#lib/attachments/modal";
 
 let showAgentForm = $state(false);
 let connectingAgent = $state(false);
@@ -140,7 +141,7 @@ function getAgentLink(agent: AgentData): string {
                         {#if getStatusCount(info.statusIds) > 0}
                             <div class="status-item">
                                 <div class="status-label">{$t(info.label)}</div>
-                                <button class="status-num" style="color: var(--arbour-{info.textColor}-color);"
+                                <button class="status-num" style="color: var(--arbour-{info.textColor});"
                                     onclick={() => filterStackList(undefined, info)}>
                                     {getStatusCount(info.statusIds)}
                                 </button>
@@ -200,7 +201,7 @@ function getAgentLink(agent: AgentData): string {
                             {#if getEndpointStatusCount(endpoint, info.statusIds) > 0}
                                 <span class="status-inline">
                                     {$t(info.label)}:
-                                    <button class="status-num-sm" style="color: var(--arbour-{info.textColor}-color);"
+                                    <button class="status-num-sm" style="color: var(--arbour-{info.textColor});"
                                         onclick={() => filterStackList(endpoint, info)}>
                                         {getEndpointStatusCount(endpoint, info.statusIds)}
                                     </button>
@@ -212,84 +213,97 @@ function getAgentLink(agent: AgentData): string {
             {/each}
 
             <!-- Add agent form dialog -->
-            {#if showAgentForm}
-                <dialog open onclick={(e) => {
+            <dialog {@attach modal(showAgentForm)}
+                onclick={(e) => {
                     if (e.target === e.currentTarget) {
-                        showAgentForm = false; resetNewAgent();
+                        showAgentForm = false;
                     }
+                }}
+                onclose={() => {
+                    showAgentForm = false;
+                    resetNewAgent();
                 }}>
-                    <div class="dialog-box">
-                        <header class="dialog-header">
-                            <h5>{$t("addAgent")}</h5>
-                            <button class="close-btn" onclick={() => {
-                                showAgentForm = false; resetNewAgent();
-                            }}>×</button>
-                        </header>
-                        <div class="dialog-body">
-                            <form id="add-agent-form" onsubmit={(e) => {
-                                e.preventDefault(); addAgent();
-                            }}>
-                                <div class="form-group">
-                                    <label for="agent-url">{$t("arbourURL")}</label>
-                                    <input id="agent-url" type="url" class="form-control" bind:value={newAgent.url} required placeholder="http://" />
-                                </div>
-                                <div class="form-group">
-                                    <label for="agent-user">{$t("Username")}</label>
-                                    <input id="agent-user" type="text" class="form-control" bind:value={newAgent.username} required />
-                                </div>
-                                <div class="form-group">
-                                    <label for="agent-pass">{$t("Password")}</label>
-                                    <input id="agent-pass" type="password" class="form-control" bind:value={newAgent.password} required autocomplete="new-password" />
-                                </div>
-                                <div class="form-group">
-                                    <label for="agent-name">{$t("Friendly Name")}</label>
-                                    <input id="agent-name" type="text" class="form-control" bind:value={newAgent.name} />
-                                </div>
-                            </form>
-                        </div>
-                        <footer class="dialog-footer">
-                            <button class="btn btn-ghost" onclick={() => {
-                                showAgentForm = false; resetNewAgent();
-                            }}>{$t("cancel")}</button>
-                            <button type="submit" form="add-agent-form" class="btn btn-primary" disabled={connectingAgent}>
-                                {connectingAgent ? $t("connecting") : $t("connect")}
-                            </button>
-                        </footer>
+                <div class="dialog-box">
+                    <header class="dialog-header">
+                        <h5>{$t("addAgent")}</h5>
+                        <button type="button" class="close-btn" aria-label={$t("Close")} onclick={() => {
+                            showAgentForm = false;
+                        }}>×</button>
+                    </header>
+                    <div class="dialog-body">
+                        <form id="add-agent-form" onsubmit={(e) => {
+                            e.preventDefault(); addAgent();
+                        }}>
+                            <div class="form-group">
+                                <label for="agent-url">{$t("arbourURL")}</label>
+                                <input id="agent-url" type="url" class="form-control" bind:value={newAgent.url} required placeholder="http://" />
+                            </div>
+                            <div class="form-group">
+                                <label for="agent-user">{$t("Username")}</label>
+                                <input id="agent-user" type="text" class="form-control" bind:value={newAgent.username} required />
+                            </div>
+                            <div class="form-group">
+                                <label for="agent-pass">{$t("Password")}</label>
+                                <input id="agent-pass" type="password" class="form-control" bind:value={newAgent.password} required autocomplete="new-password" />
+                            </div>
+                            <div class="form-group">
+                                <label for="agent-name">{$t("Friendly Name")}</label>
+                                <input id="agent-name" type="text" class="form-control" bind:value={newAgent.name} />
+                            </div>
+                        </form>
                     </div>
-                </dialog>
-            {/if}
+                    <footer class="dialog-footer">
+                        <button type="button" class="btn btn-ghost" onclick={() => {
+                            showAgentForm = false;
+                        }}>{$t("cancel")}</button>
+                        <button type="submit" form="add-agent-form" class="btn btn-primary" disabled={connectingAgent}>
+                            {connectingAgent ? $t("connecting") : $t("connect")}
+                        </button>
+                    </footer>
+                </div>
+            </dialog>
 
             <!-- Edit agent name dialogs -->
             {#each Object.entries(socketStore.agentList) as [ endpoint, agent ] (endpoint)}
-                {#if showEditAgentNameDialog[endpoint]}
-                    <dialog open onclick={(e) => {
+                <dialog {@attach modal(Boolean(showEditAgentNameDialog[endpoint]))}
+                    onclick={(e) => {
                         if (e.target === e.currentTarget) {
                             showEditAgentNameDialog = { ...showEditAgentNameDialog,
                                 [endpoint]: false };
                         }
+                    }}
+                    onclose={() => {
+                        showEditAgentNameDialog = { ...showEditAgentNameDialog,
+                            [endpoint]: false };
                     }}>
-                        <div class="dialog-box">
-                            <header class="dialog-header">
-                                <h5>{endpoint || "Master"}</h5>
-                                <button class="close-btn" onclick={() => {
-                                    showEditAgentNameDialog = { ...showEditAgentNameDialog,
-                                        [endpoint]: false };
-                                }}>×</button>
-                            </header>
+                    <div class="dialog-box">
+                        <header class="dialog-header">
+                            <h5>{endpoint || "Master"}</h5>
+                            <button type="button" class="close-btn" aria-label={$t("Close")} onclick={() => {
+                                showEditAgentNameDialog = { ...showEditAgentNameDialog,
+                                    [endpoint]: false };
+                            }}>×</button>
+                        </header>
+                        <form onsubmit={(e) => {
+                            e.preventDefault();
+                            updateAgentName(agent, editAgentNewName[endpoint]);
+                        }}>
                             <div class="dialog-body">
-                                <input type="text" class="form-control" bind:value={editAgentNewName[endpoint]} />
+                                <div class="form-group">
+                                    <label for="edit-agent-name-{endpoint}">{$t("Friendly Name")}</label>
+                                    <input id="edit-agent-name-{endpoint}" type="text" class="form-control" bind:value={editAgentNewName[endpoint]} />
+                                </div>
                             </div>
                             <footer class="dialog-footer">
-                                <button class="btn btn-ghost" onclick={() => {
+                                <button type="button" class="btn btn-ghost" onclick={() => {
                                     showEditAgentNameDialog = { ...showEditAgentNameDialog,
                                         [endpoint]: false };
                                 }}>{$t("cancel")}</button>
-                                <button class="btn btn-primary" onclick={() => updateAgentName(agent, editAgentNewName[endpoint])}>{$t("Update Name")}</button>
+                                <button type="submit" class="btn btn-primary">{$t("Update Name")}</button>
                             </footer>
-                        </div>
-                    </dialog>
-                {/if}
-
+                        </form>
+                    </div>
+                </dialog>
             {/each}
 
             <!-- Remove agent confirm (single dialog, shared) -->
