@@ -633,7 +633,7 @@ onDestroy(() => {
             {/if}
             {#if !isEditMode}
                 <div class="more-menu-wrap" use:clickOutside={() => (showMoreMenu = false)}>
-                    <button class={[ "btn btn-normal more-btn", { active: showMoreMenu }]} disabled={processing} onclick={() => (showMoreMenu = !showMoreMenu)}>
+                    <button type="button" class={[ "btn btn-normal more-btn", { active: showMoreMenu }]} aria-label="More actions" aria-expanded={showMoreMenu} disabled={processing} onclick={() => (showMoreMenu = !showMoreMenu)}>
                         <Icon name="ellipsis-v" />
                     </button>
                     {#if showMoreMenu}
@@ -749,7 +749,7 @@ onDestroy(() => {
                                     {opt.label}
                                 </button>
                             {/each}
-                            <button type="button" class="btn btn-normal" title={$t("expand")} onclick={() => (logExpanded = true)}>
+                            <button type="button" class="btn btn-normal" title={$t("expand")} aria-label={$t("expand")} onclick={() => (logExpanded = true)}>
                                 <Icon name="expand" />
                             </button>
                         </div>
@@ -808,11 +808,11 @@ onDestroy(() => {
             <h4 class="mb-3">{stack.composeFileName || "compose.yaml"}</h4>
             <div class={[ "editor-box mb-3", { "edit-mode": isEditMode }]}>
                 {#if isEditMode}
-                    <button class="editor-overlay-btn" onclick={() => (composeEditorOpen = true)} title={$t("expand")}>
+                    <button type="button" class="editor-overlay-btn" onclick={() => (composeEditorOpen = true)} title={$t("expand")} aria-label={$t("expand")}>
                         <Icon name="expand" />
                     </button>
                 {:else}
-                    <button class="editor-overlay-btn copy-btn" title={$t("copyYAML")} onclick={copyYAML}>
+                    <button type="button" class="editor-overlay-btn copy-btn" title={$t("copyYAML")} aria-label={$t("copyYAML")} onclick={copyYAML}>
                         <Icon name={yamlCopied ? "check" : "copy"} />
                     </button>
                 {/if}
@@ -820,7 +820,7 @@ onDestroy(() => {
                     onfocus={() => (editorFocus = true)} onblur={() => (editorFocus = false)} />
             </div>
             {#if isEditMode && yamlError}
-                <div class="alert alert-danger">{yamlError}</div>
+                <div class="alert alert-danger" role="alert">{yamlError}</div>
             {/if}
 
             {#if isEditMode}
@@ -897,7 +897,7 @@ onDestroy(() => {
                         onfocus={() => (editorFocus = true)} onblur={() => (editorFocus = false)} />
                 </div>
                 {#if isEditMode && yamlError}
-                    <div class="alert alert-danger mt-3">{yamlError}</div>
+                    <div class="alert alert-danger mt-3" role="alert">{yamlError}</div>
                 {/if}
             {/if}
         </div>
@@ -1042,6 +1042,7 @@ h1 { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     color: var(--arbour-text-muted); width: 20px; height: 20px;
 }
 .editor-overlay-btn:hover { color: var(--arbour-text); }
+.editor-overlay-btn:focus-visible { outline: 2px solid var(--arbour-primary); outline-offset: 2px; border-radius: var(--arbour-radius-sm); }
 .copy-btn { right: 10px; top: 10px; }
 
 .radio-group { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.25rem; }

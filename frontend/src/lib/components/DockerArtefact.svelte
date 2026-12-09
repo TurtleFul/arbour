@@ -165,9 +165,14 @@ onMount(loadData);
                             />
                         </th>
                         {#each dataHeader as title (title)}
-                            <th class="sortable" onclick={() => toggleSort(title)}>
-                                {title}
-                                <span class="sort-sym">{sortCol === title ? (sortDir === "UP" ? "▲" : "▼") : ""}</span>
+                            <th
+                                class="sortable"
+                                aria-sort={sortCol === title ? (sortDir === "UP" ? "ascending" : "descending") : "none"}
+                            >
+                                <button type="button" class="sort-btn" onclick={() => toggleSort(title)}>
+                                    {title}
+                                    <span class="sort-sym" aria-hidden="true">{sortCol === title ? (sortDir === "UP" ? "▲" : "▼") : ""}</span>
+                                </button>
                             </th>
                         {/each}
                         <th></th>
@@ -185,6 +190,7 @@ onMount(loadData);
                                 <input
                                     type="checkbox"
                                     class="form-check-input row-check"
+                                    aria-label={`Select ${getValue(Object.values(item.values)[0] ?? item.id)}`}
                                     checked={selectedItems.includes(item.id)}
                                     onchange={(e) => {
                                         if ((e.target as HTMLInputElement).checked) {
@@ -203,7 +209,7 @@ onMount(loadData);
                                      same position in every row instead of being
                                      pushed aside when a badge is present. -->
                                 {#if artefact.name === "network"}
-                                    <button class="btn btn-sm btn-normal" title={$t("networkInspect")} onclick={() => openNetworkInspect(item.id)}>
+                                    <button type="button" class="btn btn-sm btn-normal" title={$t("networkInspect")} aria-label={$t("networkInspect")} onclick={() => openNetworkInspect(item.id)}>
                                         <Icon name="circle-info" />
                                     </button>
                                 {/if}
@@ -279,7 +285,19 @@ onMount(loadData);
 
 .loading { padding: 1rem; color: var(--arbour-text-muted); }
 
-.sortable { cursor: pointer; user-select: none; }
+.sortable { user-select: none; }
+
+.sort-btn {
+    display: inline-flex;
+    align-items: center;
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+}
 
 /* Reserved width so headers don't shift when the arrow appears or moves
    between columns. */

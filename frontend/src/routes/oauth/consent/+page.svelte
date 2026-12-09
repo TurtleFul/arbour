@@ -106,7 +106,7 @@ onMount(() => {
         {#if loading}
             <p class="text-muted mb-0">Loading authorization request…</p>
         {:else if errorMsg}
-            <div class="alert alert-danger mb-0">{errorMsg}</div>
+            <div class="alert alert-danger mb-0" role="alert">{errorMsg}</div>
         {:else if info}
             <p class="text-muted mb-3">
                 <strong>{info.clientName}</strong> is requesting access to your Arbour instance.
