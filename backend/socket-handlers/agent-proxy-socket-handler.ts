@@ -2,7 +2,7 @@ import { SocketHandler } from "../socket-handler.js";
 import type { ArbourServer } from "../arbour-server";
 import { log } from "../log";
 import type { ArbourSocket } from "../util-server";
-import { checkLogin } from "../util-server";
+import { callbackError, checkLogin } from "../util-server";
 import type { AgentSocket } from "../../common/agent-socket";
 import { ALL_ENDPOINTS } from "../../common/util-common";
 
@@ -37,6 +37,10 @@ export class AgentProxySocketHandler extends SocketHandler {
             } catch (e) {
                 if (e instanceof Error) {
                     log.warn("agent", e.message);
+                }
+                const maybeCallback = args[args.length - 1];
+                if (typeof maybeCallback === "function") {
+                    callbackError(e, maybeCallback);
                 }
             }
         });
