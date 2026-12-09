@@ -237,8 +237,13 @@ function updateStackData() {
     if (!isAdd && !isEditMode) {
         socketStore.emitAgent(endpoint, "updateStackData", stack.name, (res: SocketRes & { stack?: StackData }) => {
             if (res.ok && res.stack && !isEditMode && !stopUpdateTimeouts) {
+                const contentChanged =
+                    res.stack.composeYAML !== stack.composeYAML ||
+                    res.stack.composeENV !== stack.composeENV;
                 stack = res.stack;
-                yamlCodeChange();
+                if (contentChanged) {
+                    yamlCodeChange();
+                }
             }
         });
     }
