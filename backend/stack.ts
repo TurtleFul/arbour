@@ -331,12 +331,12 @@ export class Stack {
         const tmpPath = path.join(dir, `.${base}.${crypto.randomBytes(6).toString("hex")}.tmp`);
         const fh = await fsAsync.open(tmpPath, "w", mode);
         try {
-            await fh.writeFile(content, "utf-8");
-            await fh.sync();
-        } finally {
-            await fh.close();
-        }
-        try {
+            try {
+                await fh.writeFile(content, "utf-8");
+                await fh.sync();
+            } finally {
+                await fh.close();
+            }
             if (mode !== undefined) {
                 await fsAsync.chmod(tmpPath, mode);
             }

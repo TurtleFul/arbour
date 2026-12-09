@@ -56,8 +56,17 @@ export class Database {
             const config: DBConfig = { type: "sqlite" };
             fs.mkdirSync(dataDir, { recursive: true });
             const tmpPath = path.join(dataDir, `.db-config.json.${crypto.randomBytes(6).toString("hex")}.tmp`);
-            fs.writeFileSync(tmpPath, JSON.stringify(config, null, 4), "utf-8");
-            fs.renameSync(tmpPath, configPath);
+            try {
+                fs.writeFileSync(tmpPath, JSON.stringify(config, null, 4), "utf-8");
+                fs.renameSync(tmpPath, configPath);
+            } catch (writeErr) {
+                try {
+                    fs.rmSync(tmpPath, { force: true });
+                } catch {
+                    // ignore cleanup failure
+                }
+                throw writeErr;
+            }
             return config;
         }
 
