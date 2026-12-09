@@ -33,7 +33,7 @@ let selectedItems = $state<string[]>([]);
 let showPruneDialog = $state(false);
 let pruneAll = $state(false);
 let showPullDialog = $state(false);
-let pullDanglingList = $state("");
+let pullDanglingItems = $state<string[]>([]);
 let showDeleteDialog = $state(false);
 
 let inspectNetworkId = $state("");
@@ -105,8 +105,7 @@ function openNetworkInspect(networkId: string) {
 function checkOpenPullDialog() {
     const dangling = selectedItems.filter(id => dataMap.get(id)!.excludedActions.includes(DockerArtefactAction.Pull));
     if (dangling.length > 0) {
-        const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        pullDanglingList = "<ul>" + dangling.map(id => `<li>${escape(dataMap.get(id)!.actionIds[DockerArtefactAction.Pull])}</li>`).join("") + "</ul>";
+        pullDanglingItems = dangling.map(id => dataMap.get(id)!.actionIds[DockerArtefactAction.Pull]);
         selectedItems = selectedItems.filter(id => !dangling.includes(id));
         showPullDialog = true;
     } else {
@@ -249,8 +248,11 @@ onMount(loadData);
 >
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     <p>{@html $t("imagePullInfoMsg")}</p>
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    <p>{@html pullDanglingList}</p>
+    <ul>
+        {#each pullDanglingItems as item (item)}
+            <li>{item}</li>
+        {/each}
+    </ul>
 </Confirm>
 
 <!-- Delete dialog -->

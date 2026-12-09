@@ -17,9 +17,11 @@ let agentSocket: AgentSocket;
 // Several xterm instances can show the same terminal at once (e.g. the inline
 // stack log and its fullscreen modal), so each name holds a set of consumers.
 const terminalMap = new SvelteMap<string, Set<Terminal>>();
+const terminalEndpointMap = new SvelteMap<string, string>();
 const pendingTerminalMap = new SvelteMap<string, Set<{ terminal: Terminal; chunks: (string | Uint8Array)[] }>>();
 const terminalTransformMap = new SvelteMap<string, (data: string) => string>();
 const unboundTerminals = new WeakSet<Terminal>();
+const pendingAckCallbacks = new SvelteSet<(res: SocketRes) => void>();
 let filterRebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
 function tr(key: string, values?: Record<string, string | number | boolean | Date | null | undefined>): string {
@@ -121,13 +123,36 @@ class SocketStore {
     }
 
     emitAgent(endpoint: string, eventName: string, ...args: unknown[]) {
+        const lastIdx = args.length - 1;
+        const last = lastIdx >= 0 ? args[lastIdx] : undefined;
+        if (typeof last === "function") {
+            const origCb = last as (res: SocketRes) => void;
+            let settled = false;
+            const wrapped = (res: SocketRes) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                pendingAckCallbacks.delete(wrapped);
+                origCb(res);
+            };
+            pendingAckCallbacks.add(wrapped);
+            const nextArgs = args.slice(0, lastIdx);
+            nextArgs.push(wrapped);
+            socket.emit("agent", endpoint, eventName, ...nextArgs);
+            return;
+        }
         socket.emit("agent", endpoint, eventName, ...args);
     }
 
     getJWTPayload() {
         const jwtToken = this.storage().token;
         if (jwtToken && jwtToken !== "autoLogin") {
-            return jwtDecode(jwtToken);
+            try {
+                return jwtDecode(jwtToken);
+            } catch {
+                return undefined;
+            }
         }
         return undefined;
     }
@@ -201,6 +226,7 @@ class SocketStore {
 
     bindTerminal(endpoint: string, terminalName: string, terminal: Terminal) {
         unboundTerminals.delete(terminal);
+        terminalEndpointMap.set(terminalName, endpoint);
         const pendingEntry = { terminal,
             chunks: [] as (string | Uint8Array)[] };
         let pendingSet = pendingTerminalMap.get(terminalName);
@@ -253,25 +279,66 @@ class SocketStore {
     }
 
     unbindTerminal(endpoint: string, terminalName: string, terminal?: Terminal) {
+        let wasPendingOnly = false;
         if (terminal) {
             unboundTerminals.add(terminal);
+            const pendingSet = pendingTerminalMap.get(terminalName);
+            if (pendingSet) {
+                for (const entry of pendingSet) {
+                    if (entry.terminal === terminal) {
+                        pendingSet.delete(entry);
+                        wasPendingOnly = true;
+                    }
+                }
+                if (pendingSet.size === 0) {
+                    pendingTerminalMap.delete(terminalName);
+                }
+            }
         }
         const terminals = terminalMap.get(terminalName);
         if (terminals && terminal) {
-            terminals.delete(terminal);
+            const hadLive = terminals.delete(terminal);
+            if (hadLive) {
+                wasPendingOnly = false;
+            }
             if (terminals.size > 0) {
                 // Other consumers (e.g. the inline log behind a closing modal)
                 // still listen — keep the server-side stream alive.
                 return;
             }
         }
+        terminalMap.delete(terminalName);
+        terminalEndpointMap.delete(terminalName);
+        terminalTransformMap.delete(terminalName);
+
+        // Skip emitting terminalLeave if this terminal was only pending join;
+        // the in-flight join callback will leave if it ever resolves.
+        if (wasPendingOnly) {
+            return;
+        }
         this.emitAgent(endpoint, "terminalLeave", terminalName, (res: SocketRes) => {
             if (!res.ok) {
                 this.toastRes(res);
             }
         });
-        terminalMap.delete(terminalName);
-        terminalTransformMap.delete(terminalName);
+    }
+
+    #rejoinActiveTerminals() {
+        const snapshot: { endpoint: string; name: string; terminal: Terminal }[] = [];
+        for (const [ name, terminals ] of terminalMap) {
+            const ep = terminalEndpointMap.get(name) ?? "";
+            for (const terminal of terminals) {
+                if (!unboundTerminals.has(terminal)) {
+                    snapshot.push({ endpoint: ep,
+                        name,
+                        terminal });
+                }
+            }
+        }
+        for (const item of snapshot) {
+            item.terminal.reset();
+            this.bindTerminal(item.endpoint, item.name, item.terminal);
+        }
     }
 
     setTerminalTransform(terminalName: string, transform: ((data: string) => string) | null) {
@@ -336,6 +403,12 @@ class SocketStore {
             this.socketIO.connectionErrorMsg = tr("Lost connection to the socket server. Reconnecting...");
             this.socketIO.connected = false;
             this.agentStatusList[""] = "offline";
+            pendingTerminalMap.clear();
+            // Settle any in-flight acks so UI loading states don't stay stuck forever
+            for (const cb of [ ...pendingAckCallbacks ]) {
+                cb({ ok: false,
+                    msg: tr("Lost connection to the socket server. Reconnecting...") });
+            }
         });
 
         socket.on("connect_error", (err) => {
@@ -453,7 +526,9 @@ class SocketStore {
     }
 
     #afterLogin() {
-        // placeholder for post-login actions
+        if (this.socketIO.connectCount > 1 && terminalMap.size > 0) {
+            this.#rejoinActiveTerminals();
+        }
     }
 
     #scheduleFilterRebuild() {
