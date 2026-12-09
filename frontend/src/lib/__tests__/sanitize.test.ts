@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { escapeHtml, isSafeHttpUrl, renderSafeMarkdown } from "../sanitize";
+import { escapeHtml, isSafeHttpUrl } from "../sanitize";
+import { renderSafeMarkdown } from "../markdown";
 
 describe("escapeHtml", () => {
     test("escapes HTML metacharacters", () => {

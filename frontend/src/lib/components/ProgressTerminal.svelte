@@ -27,6 +27,7 @@ interface TerminalInstance {
     updateTerminalSize: () => void;
 }
 
+let initialized = $state(false);
 let visible = $state(false);
 let minimized = $state(false);
 let status = $state<DrawerStatus>("running");
@@ -40,6 +41,7 @@ export function show(label?: string) {
     actionLabel = label ?? "";
     status = "running";
     minimized = false;
+    initialized = true;
     terminalRef?.resetTerminal();
     visible = true;
     requestAnimationFrame(() => terminalRef?.updateTerminalSize());
@@ -152,13 +154,15 @@ onDestroy(() => {
     </div>
 
     <div class={[ "drawer-body", { hidden: minimized }]}>
-        <Terminal
-            bind:this={terminalRef}
-            {name}
-            {endpoint}
-            {rows}
-            mode="displayOnly"
-        />
+        {#if initialized}
+            <Terminal
+                bind:this={terminalRef}
+                {name}
+                {endpoint}
+                {rows}
+                mode="displayOnly"
+            />
+        {/if}
     </div>
 </div>
 
