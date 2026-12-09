@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { initDb, closeDb } from "../db/index";
-import { logServiceEvent, getServiceEvents } from "../service-event-logger";
+import { initDb, getDb, closeDb } from "../db/index";
+import { logServiceEvent, getServiceEvents, pruneOldServiceEvents } from "../service-event-logger";
 import { runMigrations } from "./helpers";
 
 function setup() {
@@ -123,5 +123,21 @@ describe("getServiceEvents", () => {
         expect(triggers.has("manual")).toBe(true);
         expect(triggers.has("scheduled")).toBe(true);
         expect(triggers.has("immediate")).toBe(true);
+    });
+
+    test("pruneOldServiceEvents removes rows older than retentionDays and keeps recent ones", () => {
+        const db = getDb();
+        const oldTs = Date.now() - 100 * 24 * 60 * 60 * 1000;
+        db.$client.run(
+            "INSERT INTO service_event_log (stack_name, service_name, event_type, trigger, timestamp, success) VALUES (?, ?, ?, ?, ?, ?)",
+            [ "mystack", "web", "deploy", "manual", oldTs, 1 ]
+        );
+        logServiceEvent("mystack", "web", "restart", "manual", true);
+
+        const removed = pruneOldServiceEvents(90);
+        expect(removed).toBe(1);
+        const remaining = getServiceEvents("mystack", "web");
+        expect(remaining).toHaveLength(1);
+        expect(remaining[0].eventType).toBe("restart");
     });
 });

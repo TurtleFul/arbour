@@ -24,7 +24,7 @@ export class Settings {
 
         if (key in Settings.cacheList) {
             const v = Settings.cacheList[key].value;
-            log.debug("settings", `Get Setting (cache): ${key}: ${v}`);
+            log.debug("settings", `Get Setting (cache): ${key}: ${Settings.INTERNAL_KEYS.has(key) ? "[REDACTED]" : v}`);
             return v;
         }
 
@@ -37,7 +37,7 @@ export class Settings {
 
         try {
             const v = JSON.parse(rawValue as string);
-            log.debug("settings", `Get Setting: ${key}: ${v}`);
+            log.debug("settings", `Get Setting: ${key}: ${Settings.INTERNAL_KEYS.has(key) ? "[REDACTED]" : v}`);
             Settings.cacheList[key] = { value: v,
                 timestamp: Date.now() };
             return v;
@@ -46,28 +46,24 @@ export class Settings {
         }
     }
 
-    static async set(key: string, value: Record<PropertyKey, unknown> | unknown[] | string | number | boolean, type: string | null = null) {
+    static async set(key: string, value: Record<PropertyKey, unknown> | unknown[] | string | number | boolean, type?: string | null) {
         const db = getDb();
-        const existing = db.select({ id: setting.id })
-            .from(setting)
-            .where(eq(setting.key, key))
-            .get();
-
         const serialised = JSON.stringify(value);
 
-        if (existing) {
-            db.update(setting)
-                .set({ value: serialised,
-                    type })
-                .where(eq(setting.key, key))
-                .run();
-        } else {
-            db.insert(setting)
-                .values({ key,
-                    value: serialised,
-                    type })
-                .run();
-        }
+        db.insert(setting)
+            .values({
+                key,
+                value: serialised,
+                type: type ?? null,
+            })
+            .onConflictDoUpdate({
+                target: setting.key,
+                set: type === undefined
+                    ? { value: serialised }
+                    : { value: serialised,
+                        type },
+            })
+            .run();
 
         Settings.deleteCache([ key ]);
     }
@@ -105,16 +101,16 @@ export class Settings {
 
         const db = getDb();
 
-        // One SELECT for all keys instead of one per key
-        const existingRows = db.select({ key: setting.key,
-            type: setting.type })
-            .from(setting)
-            .where(inArray(setting.key, keys))
-            .all();
-
-        const existing = new Map(existingRows.map(r => [ r.key, r.type ]));
-
         db.transaction((tx) => {
+            // One SELECT for all keys inside the transaction so check-then-act is atomic
+            const existingRows = tx.select({ key: setting.key,
+                type: setting.type })
+                .from(setting)
+                .where(inArray(setting.key, keys))
+                .all();
+
+            const existing = new Map(existingRows.map(r => [ r.key, r.type ]));
+
             for (const key of keys) {
                 const serialised = JSON.stringify(data[key]);
                 const existingType = existing.get(key);
