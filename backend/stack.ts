@@ -1186,25 +1186,33 @@ export class Stack {
             args.push(options.service);
         }
 
-        const res = await exec("docker", args, { cwd,
-            timeoutMs: 30_000 });
+        const MAX_BYTES = 256 * 1024;
+        const res = await exec("docker", args, {
+            cwd,
+            timeoutMs: 30_000,
+            maxBufferBytes: MAX_BYTES,
+            keepTail: true,
+        });
         if (res.exitCode !== 0) {
             throw new Error(`Failed to fetch logs: ${(res.stderr || res.stdout).trim()}`);
         }
 
-        const MAX_BYTES = 256 * 1024;
-        const combined = res.stdout || res.stderr;
-        if (Buffer.byteLength(combined, "utf8") > MAX_BYTES) {
-            const truncated = Buffer.from(combined, "utf8").subarray(-MAX_BYTES).toString("utf8");
+        const combined = [ res.stdout, res.stderr ].filter(Boolean).join("\n");
+        const buf = Buffer.from(combined, "utf8");
+        if (buf.length > MAX_BYTES) {
+            let start = buf.length - MAX_BYTES;
+            while (start < buf.length && (buf[start] & 0xc0) === 0x80) {
+                start++;
+            }
             return {
-                logs: truncated,
+                logs: buf.subarray(start).toString("utf8"),
                 truncated: true,
             };
         }
 
         return {
             logs: combined,
-            truncated: false,
+            truncated: Boolean(res.stdoutTruncated || res.stderrTruncated),
         };
     }
 }

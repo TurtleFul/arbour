@@ -10,6 +10,26 @@ import migration0000 from "./db/migrations/0000_baseline.sql" with { type: "text
 import migration0001 from "./db/migrations/0001_stack_auto_update.sql" with { type: "text" };
 import migration0002 from "./db/migrations/0002_service_event_log.sql" with { type: "text" };
 import migration0003 from "./db/migrations/0003_api_oauth.sql" with { type: "text" };
+import migration0004 from "./db/migrations/0004_indexes.sql" with { type: "text" };
+import { pruneOldServiceEvents } from "./service-event-logger";
+
+const MIGRATIONS: { version: number; name: string; sql: string }[] = [
+    { version: 0,
+        name: "0000_baseline",
+        sql: migration0000 },
+    { version: 1,
+        name: "0001_stack_auto_update",
+        sql: migration0001 },
+    { version: 2,
+        name: "0002_service_event_log",
+        sql: migration0002 },
+    { version: 3,
+        name: "0003_api_oauth",
+        sql: migration0003 },
+    { version: 4,
+        name: "0004_indexes",
+        sql: migration0004 },
+];
 
 interface DBConfig {
     type?: "sqlite";
@@ -40,8 +60,9 @@ export class Database {
         initDb(Database.sqlitePath);
         log.info("server", "Connected to the database");
 
-        await Database.migrate();
         await Database.pragmas();
+        await Database.migrate();
+        pruneOldServiceEvents();
     }
 
     private static readOrCreateConfig(dataDir: string): DBConfig {
@@ -78,25 +99,37 @@ export class Database {
     }
 
     /**
-     * Run the baseline SQL migration. Uses IF NOT EXISTS throughout, so it is
-     * safe to run against both fresh databases and existing ones that were
-     * previously managed by Knex.
+     * Apply any unapplied SQL migrations in version order, each inside its own
+     * transaction, tracked via `_migrations`.
      */
     static async migrate() {
         const db = getDb();
-        const migrations = [ migration0000, migration0001, migration0002, migration0003 ];
         try {
-            for (const migration of migrations) {
-                const statements = migration
-                    .split("\n")
-                    .filter((line: string) => !line.trim().startsWith("--"))
-                    .join("\n")
-                    .split(";")
-                    .map((s: string) => s.trim())
-                    .filter((s: string) => s.length > 0);
+            db.$client.run(`
+                CREATE TABLE IF NOT EXISTS _migrations (
+                    version INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    applied_at INTEGER NOT NULL
+                )
+            `);
+            const appliedRows = db.$client.query("SELECT version FROM _migrations").all() as { version: number }[];
+            const applied = new Set(appliedRows.map((r) => r.version));
 
-                for (const statement of statements) {
-                    db.$client.run(statement);
+            for (const migration of MIGRATIONS) {
+                if (applied.has(migration.version)) {
+                    continue;
+                }
+                db.$client.exec("BEGIN");
+                try {
+                    db.$client.exec(migration.sql);
+                    db.$client.run(
+                        "INSERT INTO _migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                        [ migration.version, migration.name, Date.now() ]
+                    );
+                    db.$client.exec("COMMIT");
+                } catch (err) {
+                    db.$client.exec("ROLLBACK");
+                    throw err;
                 }
             }
             log.debug("db", "Migrations applied");
@@ -109,6 +142,7 @@ export class Database {
     /** Apply recommended SQLite PRAGMAs for performance and durability. */
     static async pragmas() {
         const db = getDb();
+        db.$client.run("PRAGMA busy_timeout = 5000");
         db.$client.run("PRAGMA foreign_keys = ON");
         db.$client.run("PRAGMA journal_mode = WAL");
         db.$client.run("PRAGMA cache_size = -12000");

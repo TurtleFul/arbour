@@ -272,6 +272,17 @@ describe("MCP Streamable HTTP layer", () => {
         expect(restartResult.isError).toBeFalsy();
         expect(lastTrigger).toBe("mcp");
 
+        // External REST callers cannot spoof x-arbour-trigger: mcp
+        const restRestart = await fetch(`${baseUrl}/api/v1/hosts/local/stacks/nginx/actions/restart`, {
+            method: "POST",
+            headers: {
+                authorization: `Bearer ${token}`,
+                "x-arbour-trigger": "mcp",
+            },
+        });
+        expect(restRestart.status).toBe(200);
+        expect(lastTrigger).toBe("api");
+
         await client.close();
     });
 });

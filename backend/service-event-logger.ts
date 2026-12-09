@@ -58,3 +58,20 @@ export function getServiceEvents(
         .limit(limit)
         .all() as ServiceEventEntry[];
 }
+
+const DEFAULT_RETENTION_DAYS = 90;
+
+/** Remove service event log rows older than `retentionDays`. */
+export function pruneOldServiceEvents(retentionDays = DEFAULT_RETENTION_DAYS): number {
+    try {
+        const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+        const result = getDb().$client.run(
+            "DELETE FROM service_event_log WHERE timestamp < ?",
+            [ cutoff ]
+        );
+        return result.changes;
+    } catch (e) {
+        log.error("eventLog", `Failed to prune old service events: ${e}`);
+        return 0;
+    }
+}
