@@ -17,6 +17,7 @@
         "test": "ARBOUR_HIDE_LOG=error_console,error_autoupdate bun test",
         "test:watch": "ARBOUR_HIDE_LOG=error_console,error_autoupdate bun test --watch",
         "test:ui": "playwright test",
+        "test:e2e:report": "playwright show-report",
         "verify": "bun ./extra/verify.ts",
         "start": "bun ./backend/index.ts",
         "dev": "bun ./extra/dev.ts",
