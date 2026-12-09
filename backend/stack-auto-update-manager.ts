@@ -40,6 +40,10 @@ export class StackAutoUpdateManager {
     }
 
     async setSettings(stackName: string, settings: StackAutoUpdateSettings): Promise<void> {
+        const validModes: AutoUpdateMode[] = [ "disabled", "immediate", "scheduled" ];
+        if (!validModes.includes(settings.mode)) {
+            throw new ValidationError(`Invalid auto-update mode: ${String(settings.mode)}`);
+        }
         if (settings.mode === "scheduled") {
             if (!settings.schedule || !settings.schedule.trim()) {
                 throw new ValidationError("Cron schedule is required for scheduled mode");

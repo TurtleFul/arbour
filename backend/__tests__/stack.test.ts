@@ -479,3 +479,43 @@ describe("Stack path traversal protection", () => {
         }
     });
 });
+
+describe("Stack.withStackLock & autoUpdateService safety", () => {
+    test("withStackLock serializes operations on the same stack name", async () => {
+        const order: string[] = [];
+        const p1 = Stack.withStackLock("lock-test", async () => {
+            order.push("start-1");
+            await new Promise((r) => setTimeout(r, 25));
+            order.push("end-1");
+            return 1;
+        });
+        const p2 = Stack.withStackLock("lock-test", async () => {
+            order.push("start-2");
+            order.push("end-2");
+            return 2;
+        });
+
+        const [ r1, r2 ] = await Promise.all([ p1, p2 ]);
+        expect(r1).toBe(1);
+        expect(r2).toBe(2);
+        expect(order).toEqual([ "start-1", "end-1", "start-2", "end-2" ]);
+    });
+
+    test("autoUpdateService skips stopped services instead of starting them", async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
+        const stackDir = path.join(tmpDir, "stopped-app");
+        fs.mkdirSync(stackDir);
+        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx:latest\n");
+        try {
+            const stack = new Stack(mockServer(tmpDir), "stopped-app");
+            (stack as unknown as { _services: Map<string, { state: string }> })._services = new Map([
+                [ "web", { state: "exited" }],
+            ]);
+            const updated = await stack.autoUpdateService("web");
+            expect(updated).toBe(false);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true,
+                force: true });
+        }
+    });
+});
