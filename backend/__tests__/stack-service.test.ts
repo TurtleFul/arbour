@@ -54,4 +54,24 @@ describe("StackService.inspectContainer (remote host)", () => {
         const result = await service.inspectContainer("10.0.0.2:5001", "missing");
         expect(result).toBeNull();
     });
+
+    test("returns null when inspectData is an empty or whitespace string", async () => {
+        const emptyService = createServiceWithMockHostPool({ ok: true,
+            inspectData: "" });
+        expect(await emptyService.inspectContainer("10.0.0.2:5001", "missing")).toBeNull();
+
+        const blankService = createServiceWithMockHostPool({ ok: true,
+            inspectData: "   \n" });
+        expect(await blankService.inspectContainer("10.0.0.2:5001", "missing")).toBeNull();
+    });
+
+    test("returns null when inspectData is an empty array (JSON or parsed)", async () => {
+        const jsonEmptyService = createServiceWithMockHostPool({ ok: true,
+            inspectData: "[]" });
+        expect(await jsonEmptyService.inspectContainer("10.0.0.2:5001", "missing")).toBeNull();
+
+        const arrEmptyService = createServiceWithMockHostPool({ ok: true,
+            inspectData: [] });
+        expect(await arrEmptyService.inspectContainer("10.0.0.2:5001", "missing")).toBeNull();
+    });
 });

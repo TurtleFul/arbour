@@ -392,14 +392,17 @@ export class StackService {
         );
         const raw = res.inspectData ?? res.data;
         if (typeof raw === "string") {
+            if (raw.trim() === "") {
+                return null;
+            }
             try {
                 const parsed = JSON.parse(raw);
-                return Array.isArray(parsed) ? parsed[0] : parsed;
+                return Array.isArray(parsed) ? (parsed[0] ?? null) : (parsed ?? null);
             } catch {
                 return raw;
             }
         }
-        return Array.isArray(raw) ? raw[0] : (raw ?? null);
+        return Array.isArray(raw) ? (raw[0] ?? null) : (raw ?? null);
     }
 
     async getAutoUpdate(host: string, stackName: string): Promise<{ mode: AutoUpdateMode; schedule: string | null }> {
