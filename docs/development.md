@@ -91,14 +91,16 @@ The database is managed with [Drizzle ORM](https://orm.drizzle.team). The schema
 
 ## Testing
 
+Full testing architecture, helpers, and instructions for adding tests are documented in [docs/testing.md](testing.md).
+
 ```bash
-bun test           # run all tests once
+bun run test       # unit + Socket.IO + multi-host integration tests
 bun run test:watch # re-run on file changes
+bun run build:frontend && bun run test:ui # Playwright browser E2E suite
+bun run test:e2e:report                   # open last Playwright HTML report
 ```
 
-Tests use `bun:test` (built-in, no extra packages needed). Backend tests that need a database use an in-memory SQLite instance — no setup required.
-
-Test files live next to their subjects in `__tests__/` directories under `common/` and `backend/`.
+Backend unit tests use `bun:test` with an in-memory SQLite instance. Socket.IO and multi-host integration tests spawn isolated `ArbourServer` child processes with a fake `docker` shim. Browser E2E tests in `e2e/` run Playwright against the built frontend and real Docker Compose (`busybox:stable`).
 
 ## Type Checking
 
