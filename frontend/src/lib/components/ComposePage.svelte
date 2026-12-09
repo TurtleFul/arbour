@@ -1,6 +1,6 @@
 <script lang="ts">
 import { setContext, onMount, onDestroy } from "svelte";
-import { goto } from "$app/navigation";
+import { beforeNavigate, goto } from "$app/navigation";
 import { t } from "svelte-i18n";
 import { tn } from "#lib/stores/lang.svelte";
 import { socketStore } from "#lib/stores/socket.svelte";
@@ -59,7 +59,10 @@ let isEditMode = $state(false);
 let yamlError = $state("");
 let showUpdateDialog = $state(false);
 let showDeleteDialog = $state(false);
+let showDownDialog = $state(false);
+let showDiscardDialog = $state(false);
 let showImportDialog = $state(false);
+let savedSnapshot = $state<{ yaml: string; env: string; name: string } | null>(null);
 let showImportRelativePathWarning = $state(false);
 let showMoreMenu = $state(false);
 let importSourceDir = $state("");
@@ -95,6 +98,25 @@ const endpoint = $derived(stack.endpoint || routeEndpoint);
 const terminalName = $derived(stack.name ? getComposeTerminalName(endpoint, stack.name) : "");
 const combinedTerminalName = $derived(stack.name ? getCombinedTerminalName(endpoint, stack.name) : "");
 const agentName = $derived(socketStore.getAgentName(endpoint));
+const isDirty = $derived(
+    isEditMode &&
+    savedSnapshot !== null &&
+    (stack.composeYAML !== savedSnapshot.yaml ||
+        stack.composeENV !== savedSnapshot.env ||
+        (isAdd && stack.name !== savedSnapshot.name))
+);
+
+beforeNavigate(({ cancel }) => {
+    if (isDirty && !window.confirm("You have unsaved changes. Leave without saving?")) {
+        cancel();
+    }
+});
+
+function handleBeforeUnload(e: BeforeUnloadEvent) {
+    if (isDirty) {
+        e.preventDefault();
+    }
+}
 
 const hasExitedServices = $derived(Object.values(stack.services ?? {}).some(s => s.state === "exited"));
 const hasRunningServices = $derived(Object.values(stack.services ?? {}).some(s => s.state === "running"));
@@ -277,6 +299,11 @@ function loadStack() {
     socketStore.emitAgent(endpoint, "getStack", stack.name, (res: SocketRes & { stack?: StackData }) => {
         if (res.ok && res.stack) {
             stack = res.stack;
+            savedSnapshot = {
+                yaml: res.stack.composeYAML ?? "",
+                env: res.stack.composeENV ?? "",
+                name: res.stack.name ?? "",
+            };
             yamlCodeChange();
             processing = false;
             loadAutoUpdateSettings();
@@ -317,6 +344,11 @@ function deployStack() {
         stopComposeAction(res.ok);
         socketStore.toastRes(res);
         if (res.ok) {
+            savedSnapshot = {
+                yaml: stack.composeYAML ?? "",
+                env: stack.composeENV ?? "",
+                name: stack.name ?? "",
+            };
             isEditMode = false;
             goto(stackUrl);
         }
@@ -332,6 +364,11 @@ function saveStack() {
         processing = false;
         socketStore.toastRes(res);
         if (res.ok) {
+            savedSnapshot = {
+                yaml: stack.composeYAML ?? "",
+                env: stack.composeENV ?? "",
+                name: stack.name ?? "",
+            };
             isEditMode = false;
             goto(stackUrl);
         }
@@ -397,7 +434,16 @@ function deleteStack() {
     });
 }
 
+function requestDiscardStack() {
+    if (isDirty) {
+        showDiscardDialog = true;
+    } else {
+        discardStack();
+    }
+}
+
 function discardStack() {
+    showDiscardDialog = false;
     loadStack();
     isEditMode = false;
 }
@@ -503,17 +549,24 @@ onMount(() => {
         };
         socketStore.composeTemplate = "";
         socketStore.envTemplate = "";
+        savedSnapshot = {
+            yaml: stack.composeYAML ?? "",
+            env: stack.composeENV ?? "",
+            name: stack.name ?? "",
+        };
         yamlCodeChange();
     } else {
         stack = { ...stack,
             name: initialStackName };
         loadStack();
     }
+    window.addEventListener("beforeunload", handleBeforeUnload);
     updateStackData();
     startUpdateServiceStatsTimeout();
 });
 
 onDestroy(() => {
+    window.removeEventListener("beforeunload", handleBeforeUnload);
     stopUpdateTimeouts = true;
     clearTimeout(updateStackDataTimeout);
     clearTimeout(updateServiceStatsTimeout);
@@ -545,7 +598,7 @@ onDestroy(() => {
                     <Icon name="floppy-disk" /> <span class="d-none d-xl-inline">{$t("saveStackDraft")}</span>
                 </button>
                 {#if !isAdd}
-                    <button class="btn btn-normal" disabled={processing} onclick={discardStack}>
+                    <button class="btn btn-normal" disabled={processing} onclick={requestDiscardStack}>
                         {$t("discardStack")}
                     </button>
                 {/if}
@@ -579,7 +632,9 @@ onDestroy(() => {
                     </button>
                     {#if showMoreMenu}
                         <div class="dropdown-menu show dropdown-menu-end more-menu">
-                            <button class="dropdown-item" onclick={downStack}>
+                            <button class="dropdown-item" onclick={() => {
+                                showMoreMenu = false; showDownDialog = true;
+                            }}>
                                 <Icon name="stop" /> {$t("downStack")}
                             </button>
                             <button class="dropdown-item text-danger" onclick={() => {
@@ -866,6 +921,28 @@ onDestroy(() => {
     </div>
 </Confirm>
 
+<!-- Down stack dialog -->
+<Confirm
+    bind:open={showDownDialog}
+    title={$t("downStack")}
+    yesText={$t("downStack")}
+    btnStyle="btn-danger"
+    onyes={downStack}
+>
+    <p>Stop and remove containers and networks for <strong>{stack.name}</strong>{#if endpoint} ({agentName}){/if}?</p>
+</Confirm>
+
+<!-- Discard edits dialog -->
+<Confirm
+    bind:open={showDiscardDialog}
+    title={$t("discardStack")}
+    yesText={$t("discardStack")}
+    btnStyle="btn-danger"
+    onyes={discardStack}
+>
+    <p>Discard all unsaved changes to <strong>{stack.name}</strong>?</p>
+</Confirm>
+
 <!-- Delete dialog -->
 <Confirm
     bind:open={showDeleteDialog}
@@ -875,6 +952,7 @@ onDestroy(() => {
     onyes={deleteStack}
 >
     <p>{$t("deleteStackMsg")}</p>
+    <p class="mb-0"><strong>{stack.name}</strong>{#if endpoint} ({agentName}){/if}</p>
 </Confirm>
 
 <!-- Import dialog -->

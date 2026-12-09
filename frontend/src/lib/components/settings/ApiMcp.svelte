@@ -10,10 +10,14 @@ import {
     DEFAULT_ALLOWED_SCOPES,
 } from "../../../../../common/api-scopes";
 import type { ApiMcpSettings, ApiScope, OAuthGrantSummary } from "../../../../../common/api-scopes";
+import Confirm from "#lib/components/Confirm.svelte";
 
 let loading = $state(true);
 let saving = $state(false);
 let revokingId = $state<number | null>(null);
+let savedApiMcpEnabled = $state(false);
+let grantToRevoke = $state<OAuthGrantSummary | null>(null);
+let showRevokeConfirm = $state(false);
 
 let settings = $state<ApiMcpSettings>({
     apiMcpEnabled: false,
@@ -57,6 +61,7 @@ function loadSettings() {
                     ? [ ...res.settings.apiAllowedScopes ]
                     : [ ...DEFAULT_ALLOWED_SCOPES ],
             };
+            savedApiMcpEnabled = settings.apiMcpEnabled;
             grants = Array.isArray(res.grants) ? res.grants : [];
         } else if (!res.ok) {
             toastStore.error(formatResMsg(res, "Failed to load settings"));
@@ -85,6 +90,7 @@ function saveSettings() {
             if (res.settings) {
                 settings = res.settings;
             }
+            savedApiMcpEnabled = settings.apiMcpEnabled;
         } else {
             toastStore.error(formatResMsg(res, "Failed to save settings"));
         }
@@ -156,7 +162,7 @@ onMount(() => {
                 </div>
             </div>
 
-            {#if settings.apiMcpEnabled}
+            {#if savedApiMcpEnabled}
                 <div class="alert alert-warning py-2 px-3 small mb-4">
                     {$t("apiMcpSecurityWarning")}
                 </div>
@@ -217,7 +223,7 @@ onMount(() => {
             </div>
         </form>
 
-        {#if settings.apiMcpEnabled}
+        {#if savedApiMcpEnabled}
             <hr class="my-4" />
 
             <div class="mb-4">
@@ -291,7 +297,10 @@ onMount(() => {
                                                 type="button"
                                                 class="btn btn-sm btn-outline-danger"
                                                 disabled={revokingId === grant.id}
-                                                onclick={() => revokeGrant(grant.id)}
+                                                onclick={() => {
+                                                    grantToRevoke = grant;
+                                                    showRevokeConfirm = true;
+                                                }}
                                             >
                                                 {$t("revoke")}
                                             </button>
@@ -305,6 +314,24 @@ onMount(() => {
             </div>
         {/if}
     {/if}
+
+    <Confirm
+        bind:open={showRevokeConfirm}
+        title={$t("revoke")}
+        yesText={$t("revoke")}
+        btnStyle="btn-danger"
+        onyes={() => {
+            if (grantToRevoke) {
+                revokeGrant(grantToRevoke.id);
+                grantToRevoke = null;
+            }
+        }}
+        onno={() => {
+            grantToRevoke = null;
+        }}
+    >
+        <p class="mb-0">Revoke API access for <strong>{grantToRevoke?.clientName ?? ""}</strong>? Existing tokens will stop working immediately.</p>
+    </Confirm>
 </div>
 
 <style>
