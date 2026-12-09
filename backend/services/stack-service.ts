@@ -384,21 +384,25 @@ export class StackService {
             return Array.isArray(parsed) ? parsed[0] : parsed;
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; data?: string }>(
+        const res = await this.server.hostPool.callHost<{ ok: boolean; inspectData?: unknown; data?: unknown }>(
             host,
             "containerInspect",
             [ containerName ],
             15_000
         );
-        if (typeof res.data === "string") {
+        const raw = res.inspectData ?? res.data;
+        if (typeof raw === "string") {
+            if (raw.trim() === "") {
+                return null;
+            }
             try {
-                const parsed = JSON.parse(res.data);
-                return Array.isArray(parsed) ? parsed[0] : parsed;
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? (parsed[0] ?? null) : (parsed ?? null);
             } catch {
-                return res.data;
+                return raw;
             }
         }
-        return res.data ?? null;
+        return Array.isArray(raw) ? (raw[0] ?? null) : (raw ?? null);
     }
 
     async getAutoUpdate(host: string, stackName: string): Promise<{ mode: AutoUpdateMode; schedule: string | null }> {
