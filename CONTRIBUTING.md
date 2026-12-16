@@ -57,6 +57,7 @@ Keep them short and descriptive. No strict convention required — look at `git 
 - [ ] New behavior has corresponding tests (unit, integration, and/or E2E)
 - [ ] Existing tests affected by your changes have been updated
 - [ ] User-visible changes are noted in `CHANGELOG.md`
+- [ ] Setup and feature changes are reflected in the [user guides](docs/README.md) following the [documentation strategy](docs/documentation.md)
 - [ ] No secrets, personal data, or large binaries committed
 
 ## What We're Looking For

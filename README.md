@@ -12,6 +12,12 @@ It is a fork of [dockge](https://github.com/louislam/dockge), continued under a 
 
 **Forked from:** [hamphh/dockge](https://github.com/hamphh/dockge), itself a fork of [louislam/dockge](https://github.com/louislam/dockge).
 
+## Documentation
+
+Start with the [installation guide](docs/setup.md) or [deploy your first stack](docs/stacks.md). Already running Compose? [Bring existing stacks into Arbour](docs/import.md).
+
+The [documentation index](docs/README.md) also covers image updates, additional hosts, API and MCP access, and contributor guides.
+
 ## Features
 
 - Manage Docker Compose stacks via a web UI
@@ -19,18 +25,18 @@ It is a fork of [dockge](https://github.com/louislam/dockge), continued under a 
 - Start, stop, restart, update, and delete stacks
 - Per-service operations — start, stop, restart, update individual services
 - Automatic image updates — immediate or scheduled, configurable per stack
-- Stack importing — adopt existing compose files without moving them
+- Stack importing — copy an existing Compose project into Arbour without restarting it
 - Real-time container logs and terminal access
 - Service event history — lifecycle events recorded per container
 - Multi-host support via agents
 - Docker resource management (images, volumes, networks, containers) with inspect views
-- Multiple UI themes (Arbour, Dockge Classic, SunDown, Retro, Unicorn)
+- Multiple UI themes under **Settings → Appearance**
 
 ## Getting Started
 
 > ⚠️ Arbour has access to your host Docker socket. Treat it like a privileged admin panel. See [SECURITY.md](SECURITY.md) before exposing it to a network.
 
-Minimal `compose.yaml`:
+On a Docker host with the Compose plugin, save this as `compose.yaml` in a dedicated directory. This example only accepts connections from the host itself. For a remote server, see [network access](docs/setup.md#network-access).
 
 ```yaml
 services:
@@ -38,40 +44,31 @@ services:
     image: ghcr.io/turtleful/arbour:latest
     restart: unless-stopped
     ports:
-      - 5001:5001
+      - "127.0.0.1:5001:5001"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/app/data
-      # Mount your preferred host path to /opt/stacks — the right side is fixed, the left is yours
       - /opt/stacks:/opt/stacks
     environment:
       - TZ=${TZ:-UTC}
 ```
 
-The right-hand side of the stacks mount must always be `/opt/stacks`. The left-hand side is any path on your host:
-
-```yaml
-# Examples — pick what suits your setup
-- /opt/stacks:/opt/stacks
-- /home/user/stacks:/opt/stacks
-- /mnt/nas/docker/stacks:/opt/stacks
-```
-
-Then:
+From that directory, with permission to create `/opt/stacks`:
 
 ```bash
-mkdir -p /opt/stacks   # or whichever host path you chose
+mkdir -p /opt/stacks
 docker compose up -d
 ```
 
-Open <http://localhost:5001> and create the admin account on first run.
+Open <http://127.0.0.1:5001>, create the admin account, then [deploy a sample stack](docs/stacks.md#deploy-your-first-stack).
 
 Available image tags:
 
 | Tag | Contents |
 |---|---|
 | `:latest` | Latest tagged release |
-| `:X.Y.Z`, `:X.Y`, `:X` | Semver-pinned release |
+| `:X.Y.Z` | One specific release |
+| `:X.Y`, `:X` | Latest release in that minor or major series |
 | `:next` | Head of `main` — all changes since the last release |
 
 Pin to a specific `X.Y.Z` tag for production.
