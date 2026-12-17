@@ -64,7 +64,7 @@ bunx playwright test e2e/stack-lifecycle.pw.ts
 - `e2e/fixtures.ts` provides:
   - `baseUrl` and `stacksDir` for the shared server.
   - `uniqueStackName(prefix)` and `registerCleanupProject(name, cwd?)`, which automatically run `docker compose down -v --remove-orphans` plus label-based container/network/volume cleanup in teardown even when a test fails.
-  - `requireDocker()`, which fails loudly in CI if Docker is missing and skips gracefully locally if Docker isn't running.
+  - `requireDocker()`, which fails fast if the Docker daemon or `docker compose` is not running.
 - Real Docker E2E specs use `busybox:stable` (`sleep 300`) so stacks start and stop in 1–3 seconds while exercising real `docker compose` behavior.
 
 ---

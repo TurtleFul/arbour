@@ -1,9 +1,12 @@
+import path from "node:path";
 import { defineConfig } from "vite";
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import viteCompression from "vite-plugin-compression";
 
+const frontendDir = import.meta.dirname;
+const rootDir = path.resolve(frontendDir, "..");
 const viteCompressionFilter = /\.(js|mjs|json|css|html|svg)$/i;
 
 export default defineConfig({
@@ -31,7 +34,10 @@ export default defineConfig({
             // SvelteKit hardcodes path.resolve('src') in its allow list, but this
             // project keeps source under frontend/src/ — so lang/ and other dirs
             // outside lib/ and routes/ are blocked without this explicit entry.
-            allow: [ "frontend/src", "../CHANGELOG.md" ],
+            allow: [
+                path.resolve(frontendDir, "src"),
+                path.resolve(rootDir, "CHANGELOG.md"),
+            ],
         },
     },
     define: {
@@ -49,20 +55,21 @@ export default defineConfig({
                     ],
                 },
             }),
+            outDir: path.resolve(rootDir, ".svelte-kit"),
             adapter: adapter({
-                pages: "frontend-dist",
-                assets: "frontend-dist",
+                pages: path.resolve(rootDir, "frontend-dist"),
+                assets: path.resolve(rootDir, "frontend-dist"),
                 fallback: "index.html",
             }),
             files: {
-                src: "frontend/src",
-                assets: "frontend/public",
+                src: path.resolve(frontendDir, "src"),
+                assets: path.resolve(frontendDir, "public"),
             },
         }),
         {
             name: "watch-external-files",
             configureServer(server) {
-                server.watcher.add("../CHANGELOG.md");
+                server.watcher.add(path.resolve(rootDir, "CHANGELOG.md"));
             },
             handleHotUpdate({ file, server }) {
                 if (file.endsWith("CHANGELOG.md")) {

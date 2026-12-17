@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] — 2026-12-17
+
+### Added
+- **User documentation**: Added user guides for setup, stacks, importing existing Compose projects, remote connections, and documentation guidelines (`docs/setup.md`, `docs/stacks.md`, `docs/import.md`, `docs/connections.md`, `docs/documentation.md`, `docs/README.md`).
+
+### Changed
+- **Dependencies**: Updated runtime and dev dependencies (`@modelcontextprotocol/sdk`, `bun-pty`, `command-exists`, `croner`, `marked`, `svelte`, `@sveltejs/kit`, `vite`, `sass`, `svelte-check`, `eslint`, `typescript-eslint`, `@codemirror/lang-yaml`, `@playwright/test`).
+- **E2E tests**: `requireDocker()` in Playwright E2E tests now fails fast when Docker or `docker compose` is unavailable instead of silently skipping Docker-backed specs locally.
+
+### Security
+- **Transitive `ws` fix**: Updated `engine.io-client` to `6.6.9` (`ws` `8.23.3`), resolving the high-severity `ws` DoS vulnerability (`GHSA-37g9-w4hg-h9qr`).
+
+### Fixed
+- **Vite / SvelteKit config resolution**: Resolved paths in `frontend/vite.config.ts` relative to `import.meta.dirname` so `svelte-check` and Vite config loading work regardless of working directory.
+
 ## [0.9.0] — 2026-12-09
 
 A major hardening, performance, resilience, and UX release covering 20 PRs (#47–#68) across data safety, multi-host stability, backend/frontend speed, security, accessibility, and automated testing.

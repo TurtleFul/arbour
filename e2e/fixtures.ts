@@ -63,13 +63,10 @@ export const test = base.extend<ArbourFixtures>({
     },
 
     // eslint-disable-next-line no-empty-pattern
-    requireDocker: async ({}, use, testInfo) => {
+    requireDocker: async ({}, use) => {
         await use(() => {
             if (!isDockerAvailable()) {
-                if (process.env.CI) {
-                    throw new Error("Docker / docker compose is required in CI for this E2E test");
-                }
-                testInfo.skip(true, "Docker daemon or docker compose is not available locally");
+                throw new Error("Docker daemon and docker compose are required for this E2E test — start Docker and re-run.");
             }
         });
     },
