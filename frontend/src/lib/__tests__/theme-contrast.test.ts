@@ -36,72 +36,80 @@ const REQUIRED_TOKENS = [
 ] as const;
 
 const CONTRAST_PAIRS: Array<{ label: string; fg: string; bg: string; minRatio: number }> = [
-    { label: "text on bg",
-        fg: "--arbour-text",
-        bg: "--arbour-bg",
-        minRatio: 4.5 },
-    { label: "text on bg-body",
-        fg: "--arbour-text",
-        bg: "--arbour-bg-body",
-        minRatio: 4.5 },
-    { label: "text on bg-input-group",
+    { label: "text on bg", fg: "--arbour-text", bg: "--arbour-bg", minRatio: 4.5 },
+    { label: "text on bg-body", fg: "--arbour-text", bg: "--arbour-bg-body", minRatio: 4.5 },
+    {
+        label: "text on bg-input-group",
         fg: "--arbour-text",
         bg: "--arbour-bg-input-group",
-        minRatio: 4.5 },
-    { label: "text-muted on bg",
-        fg: "--arbour-text-muted",
-        bg: "--arbour-bg",
-        minRatio: 4.5 },
-    { label: "text-muted on bg-body",
+        minRatio: 4.5,
+    },
+    { label: "text-muted on bg", fg: "--arbour-text-muted", bg: "--arbour-bg", minRatio: 4.5 },
+    {
+        label: "text-muted on bg-body",
         fg: "--arbour-text-muted",
         bg: "--arbour-bg-body",
-        minRatio: 4.5 },
-    { label: "text-subtle on bg",
-        fg: "--arbour-text-subtle",
-        bg: "--arbour-bg",
-        minRatio: 4.5 },
-    { label: "text-on-header on bg-header",
+        minRatio: 4.5,
+    },
+    { label: "text-subtle on bg", fg: "--arbour-text-subtle", bg: "--arbour-bg", minRatio: 4.5 },
+    {
+        label: "text-on-header on bg-header",
         fg: "--arbour-text-on-header",
         bg: "--arbour-bg-header",
-        minRatio: 4.5 },
-    { label: "text-on-header on bg-header-active",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-header on bg-header-active",
         fg: "--arbour-text-on-header",
         bg: "--arbour-bg-header-active",
-        minRatio: 4.5 },
-    { label: "selection-color on selection-bg",
+        minRatio: 4.5,
+    },
+    {
+        label: "selection-color on selection-bg",
         fg: "--arbour-selection-color",
         bg: "--arbour-selection-bg",
-        minRatio: 4.5 },
-    { label: "text-on-primary on primary",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-primary on primary",
         fg: "--arbour-text-on-primary",
         bg: "--arbour-primary",
-        minRatio: 4.5 },
-    { label: "text-on-success on success",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-success on success",
         fg: "--arbour-text-on-success",
         bg: "--arbour-success",
-        minRatio: 4.5 },
-    { label: "text-on-info on info",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-info on info",
         fg: "--arbour-text-on-info",
         bg: "--arbour-info",
-        minRatio: 4.5 },
-    { label: "text-on-warning on warning",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-warning on warning",
         fg: "--arbour-text-on-warning",
         bg: "--arbour-warning",
-        minRatio: 4.5 },
-    { label: "text-on-danger on danger",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-danger on danger",
         fg: "--arbour-text-on-danger",
         bg: "--arbour-danger",
-        minRatio: 4.5 },
-    { label: "text-on-maintenance on maintenance",
+        minRatio: 4.5,
+    },
+    {
+        label: "text-on-maintenance on maintenance",
         fg: "--arbour-text-on-maintenance",
         bg: "--arbour-maintenance",
-        minRatio: 4.5 },
+        minRatio: 4.5,
+    },
 ];
 
 function parseThemes(scss: string): Map<string, Record<string, string>> {
-    const cleaned = scss
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/\/\/.*$/gm, "");
+    const cleaned = scss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
     const themes = new Map<string, Record<string, string>>();
     const blockRegex = /(:root|\[data-theme="([^"]+)"\])\s*\{([\s\S]*?)\}/g;
@@ -122,7 +130,12 @@ function parseThemes(scss: string): Map<string, Record<string, string>> {
     return themes;
 }
 
-function resolveVar(name: string, themeVars: Record<string, string>, rootVars: Record<string, string>, depth = 0): string {
+function resolveVar(
+    name: string,
+    themeVars: Record<string, string>,
+    rootVars: Record<string, string>,
+    depth = 0,
+): string {
     if (depth > 10) {
         throw new Error(`Circular CSS var reference: ${name}`);
     }
@@ -140,11 +153,8 @@ function resolveVar(name: string, themeVars: Record<string, string>, rootVars: R
 function parseColor(value: string): RGB {
     const hex3 = /^#([0-9a-f]{3})$/i.exec(value);
     if (hex3) {
-        const [ r, g, b ] = hex3[1].split("").map((c) => parseInt(c + c, 16));
-        return { r,
-            g,
-            b,
-            a: 1 };
+        const [r, g, b] = hex3[1].split("").map((c) => parseInt(c + c, 16));
+        return { r, g, b, a: 1 };
     }
     const hex6 = /^#([0-9a-f]{6})$/i.exec(value);
     if (hex6) {
@@ -156,7 +166,8 @@ function parseColor(value: string): RGB {
             a: 1,
         };
     }
-    const rgba = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(value);
+    const rgba =
+        /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(value);
     if (rgba) {
         return {
             r: Number(rgba[1]),
@@ -209,7 +220,7 @@ describe("Theme token contract & WCAG 2.1 AA contrast", () => {
         expect(themes.has("dockge")).toBe(true);
     });
 
-    for (const [ themeName, themeVars ] of themes.entries()) {
+    for (const [themeName, themeVars] of themes.entries()) {
         describe(`theme: ${themeName}`, () => {
             test("defines all required semantic tokens", () => {
                 const missing = REQUIRED_TOKENS.filter((token) => !(token in themeVars));

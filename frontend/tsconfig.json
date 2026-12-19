@@ -7,9 +7,5 @@
         }
     },
     "include": ["src/**/*", "../common/**/*"],
-    "exclude": [
-        "../node_modules",
-        "../common/__tests__/**/*",
-        "src/**/__tests__/**/*"
-    ]
+    "exclude": ["../node_modules", "../common/__tests__/**/*", "src/**/__tests__/**/*"]
 }

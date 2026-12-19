@@ -34,7 +34,7 @@ export class Arbour {
     base(@argument({ defaultPath: "." }) source: Directory): Container {
         return dag
             .container()
-            .from("oven/bun:1.4.4-debian")
+            .from("oven/bun:1.5.0-debian")
             .withDirectory("/app", source, { exclude: SOURCE_EXCLUDES })
             .withWorkdir("/app")
             .withExec(["bun", "install", "--frozen-lockfile"]);
@@ -87,7 +87,11 @@ export class Arbour {
     @func()
     async ci(@argument({ defaultPath: "." }) source: Directory): Promise<string> {
         return this.base(source)
-            .withExec(["sh", "-c", "bun run lint && bun run typecheck && bun run test && bun run build:frontend 2>&1"])
+            .withExec([
+                "sh",
+                "-c",
+                "bun run lint && bun run typecheck && bun run test && bun run build:frontend 2>&1",
+            ])
             .stdout();
     }
 

@@ -87,7 +87,7 @@ export const main = async () => {
  * @param prompt Prompt text to display
  * @returns User's entered password
  */
-async function question(prompt : string) : Promise<string> {
+async function question(prompt: string): Promise<string> {
     if (!process.stdin.isTTY) {
         if (!nonTtyLineIterator) {
             const rl = readline.createInterface({ input: process.stdin });
@@ -116,7 +116,7 @@ async function question(prompt : string) : Promise<string> {
             process.stdin.pause();
         };
 
-        const onData = (chunk : string) => {
+        const onData = (chunk: string) => {
             // Strip bracketed paste wrappers (\x1b[200~ ... \x1b[201~) and other ANSI escape sequences
             // while preserving the pasted text itself.
             const cleaned = chunk.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "");
@@ -154,7 +154,7 @@ async function question(prompt : string) : Promise<string> {
     });
 }
 
-function disconnectAllSocketClients(username : string, password : string) : Promise<void> {
+function disconnectAllSocketClients(username: string, password: string): Promise<void> {
     return new Promise((resolve) => {
         const url = server.getLocalWebSocketURL();
 
@@ -183,20 +183,24 @@ function disconnectAllSocketClients(username : string, password : string) : Prom
         }, 7000);
 
         socket.on("connect", () => {
-            socket.emit("login", {
-                username,
-                password,
-            }, (res : BaseRes) => {
-                if (res.ok) {
-                    console.log("Logged in.");
-                    socket.emit("disconnectOtherSocketClients");
-                    setTimeout(() => socket.close(), 200);
-                } else {
-                    console.warn("Login failed.");
-                    console.warn("Please restart the server to disconnect all sessions.");
-                    socket.close();
-                }
-            });
+            socket.emit(
+                "login",
+                {
+                    username,
+                    password,
+                },
+                (res: BaseRes) => {
+                    if (res.ok) {
+                        console.log("Logged in.");
+                        socket.emit("disconnectOtherSocketClients");
+                        setTimeout(() => socket.close(), 200);
+                    } else {
+                        console.warn("Login failed.");
+                        console.warn("Please restart the server to disconnect all sessions.");
+                        socket.close();
+                    }
+                },
+            );
         });
 
         socket.on("connect_error", function () {

@@ -66,7 +66,7 @@ describe("getServiceEvents", () => {
         logServiceEvent("mystack", "web", "start", "manual", true);
         logServiceEvent("mystack", "db", "start", "manual", true);
         const events = getServiceEvents("mystack", "web");
-        expect(events.every(e => e.serviceName === "web" || e.serviceName === "")).toBe(true);
+        expect(events.every((e) => e.serviceName === "web" || e.serviceName === "")).toBe(true);
         expect(events).toHaveLength(1);
     });
 
@@ -75,8 +75,8 @@ describe("getServiceEvents", () => {
         logServiceEvent("mystack", "web", "start", "manual", true);
         const events = getServiceEvents("mystack", "web");
         expect(events).toHaveLength(2);
-        expect(events.some(e => e.serviceName === "")).toBe(true);
-        expect(events.some(e => e.serviceName === "web")).toBe(true);
+        expect(events.some((e) => e.serviceName === "")).toBe(true);
+        expect(events.some((e) => e.serviceName === "web")).toBe(true);
     });
 
     test("returns events newest-first", () => {
@@ -103,12 +103,12 @@ describe("getServiceEvents", () => {
     });
 
     test("all EventType values are stored and retrieved correctly", () => {
-        const types = [ "deploy", "start", "stop", "restart", "update", "recreate", "down" ] as const;
+        const types = ["deploy", "start", "stop", "restart", "update", "recreate", "down"] as const;
         for (const t of types) {
             logServiceEvent("mystack", "web", t, "manual");
         }
         const events = getServiceEvents("mystack", "web");
-        const gotTypes = new Set(events.map(e => e.eventType));
+        const gotTypes = new Set(events.map((e) => e.eventType));
         for (const t of types) {
             expect(gotTypes.has(t)).toBe(true);
         }
@@ -119,7 +119,7 @@ describe("getServiceEvents", () => {
         logServiceEvent("mystack", "web", "update", "scheduled");
         logServiceEvent("mystack", "web", "update", "immediate");
         const events = getServiceEvents("mystack", "web");
-        const triggers = new Set(events.map(e => e.trigger));
+        const triggers = new Set(events.map((e) => e.trigger));
         expect(triggers.has("manual")).toBe(true);
         expect(triggers.has("scheduled")).toBe(true);
         expect(triggers.has("immediate")).toBe(true);
@@ -130,7 +130,7 @@ describe("getServiceEvents", () => {
         const oldTs = Date.now() - 100 * 24 * 60 * 60 * 1000;
         db.$client.run(
             "INSERT INTO service_event_log (stack_name, service_name, event_type, trigger, timestamp, success) VALUES (?, ?, ?, ?, ?, ?)",
-            [ "mystack", "web", "deploy", "manual", oldTs, 1 ]
+            ["mystack", "web", "deploy", "manual", oldTs, 1],
         );
         logServiceEvent("mystack", "web", "restart", "manual", true);
 

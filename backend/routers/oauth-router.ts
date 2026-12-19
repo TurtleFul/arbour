@@ -11,10 +11,7 @@ import { Settings } from "../settings";
 import { shake256, SHAKE256_LENGTH } from "../password-hash";
 import type { JWTDecoded } from "../util-server";
 import { KumaRateLimiter } from "../rate-limiter";
-import {
-    API_SCOPE_METADATA,
-    parseScopeString,
-} from "../../common/api-scopes";
+import { API_SCOPE_METADATA, parseScopeString } from "../../common/api-scopes";
 import type { ApiMcpSettings, ApiScope } from "../../common/api-scopes";
 import {
     createAuthorizationCode,
@@ -66,7 +63,10 @@ function sanitizeHost(raw: string | undefined, fallback: string): string {
     return SAFE_HOST_RE.test(fallback) ? fallback : "localhost:5001";
 }
 
-export async function resolvePublicBaseUrl(req: Request, settings: ApiMcpSettings): Promise<string> {
+export async function resolvePublicBaseUrl(
+    req: Request,
+    settings: ApiMcpSettings,
+): Promise<string> {
     if (settings.apiExternalUrl) {
         return settings.apiExternalUrl;
     }
@@ -74,19 +74,25 @@ export async function resolvePublicBaseUrl(req: Request, settings: ApiMcpSetting
     const reqHost = typeof req.headers.host === "string" ? req.headers.host : "localhost:5001";
     const reqProto = req.protocol === "https" ? "https" : "http";
 
-    const forwardedProto = trustProxy && typeof req.headers["x-forwarded-proto"] === "string"
-        ? req.headers["x-forwarded-proto"]
-        : undefined;
-    const forwardedHost = trustProxy && typeof req.headers["x-forwarded-host"] === "string"
-        ? req.headers["x-forwarded-host"]
-        : undefined;
+    const forwardedProto =
+        trustProxy && typeof req.headers["x-forwarded-proto"] === "string"
+            ? req.headers["x-forwarded-proto"]
+            : undefined;
+    const forwardedHost =
+        trustProxy && typeof req.headers["x-forwarded-host"] === "string"
+            ? req.headers["x-forwarded-host"]
+            : undefined;
 
     const proto = sanitizeProto(forwardedProto, reqProto);
     const host = sanitizeHost(forwardedHost, reqHost);
     return `${proto}://${host}`;
 }
 
-export async function requireApiEnabled(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function requireApiEnabled(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> {
     const settings = await getApiMcpSettings();
     if (!settings.apiMcpEnabled) {
         res.status(404).json({
@@ -119,17 +125,21 @@ export function requireOAuthBearer(requiredScopes: ApiScope[] = []) {
         const metadataSuffix = req.path.startsWith("/mcp")
             ? "/mcp"
             : req.path.startsWith("/api/v1")
-                ? "/api/v1"
-                : "";
+              ? "/api/v1"
+              : "";
         const resourceMetadataUrl = `${baseUrl}/.well-known/oauth-protected-resource${metadataSuffix}`;
-        const advertisedScopes = requiredScopes.length > 0
-            ? requiredScopes.join(" ")
-            : settings.apiAllowedScopes.join(" ");
+        const advertisedScopes =
+            requiredScopes.length > 0
+                ? requiredScopes.join(" ")
+                : settings.apiAllowedScopes.join(" ");
         const scopePart = advertisedScopes ? `, scope="${advertisedScopes}"` : "";
 
         const authHeader = req.headers.authorization;
         if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            res.setHeader("WWW-Authenticate", `Bearer resource_metadata="${resourceMetadataUrl}"${scopePart}`);
+            res.setHeader(
+                "WWW-Authenticate",
+                `Bearer resource_metadata="${resourceMetadataUrl}"${scopePart}`,
+            );
             res.status(401).json({
                 ok: false,
                 error: {
@@ -143,7 +153,10 @@ export function requireOAuthBearer(requiredScopes: ApiScope[] = []) {
         const rawToken = authHeader.slice("Bearer ".length).trim();
         const verified = await verifyAccessToken(rawToken);
         if (!verified) {
-            res.setHeader("WWW-Authenticate", `Bearer error="invalid_token", resource_metadata="${resourceMetadataUrl}"${scopePart}`);
+            res.setHeader(
+                "WWW-Authenticate",
+                `Bearer error="invalid_token", resource_metadata="${resourceMetadataUrl}"${scopePart}`,
+            );
             res.status(401).json({
                 ok: false,
                 error: {
@@ -160,7 +173,7 @@ export function requireOAuthBearer(requiredScopes: ApiScope[] = []) {
             if (missing.length > 0) {
                 res.setHeader(
                     "WWW-Authenticate",
-                    `Bearer error="insufficient_scope", scope="${missing.join(" ")}", resource_metadata="${resourceMetadataUrl}"`
+                    `Bearer error="insufficient_scope", scope="${missing.join(" ")}", resource_metadata="${resourceMetadataUrl}"`,
                 );
                 res.status(403).json({
                     ok: false,
@@ -179,13 +192,12 @@ export function requireOAuthBearer(requiredScopes: ApiScope[] = []) {
     };
 }
 
-async function verifyArbourUserJwt(server: ArbourServer, authHeader: string | undefined): Promise<User | null> {
+async function verifyArbourUserJwt(
+    server: ArbourServer,
+    authHeader: string | undefined,
+): Promise<User | null> {
     if (await Settings.get("disableAuth")) {
-        const userRow = getDb()
-            .select()
-            .from(userTable)
-            .where(eq(userTable.active, true))
-            .get();
+        const userRow = getDb().select().from(userTable).where(eq(userTable.active, true)).get();
         return userRow ? new User(userRow) : null;
     }
 
@@ -239,51 +251,68 @@ export class OAuthRouter extends Router {
     create(_app: Express, server: ArbourServer): ExpressRouter {
         const router = express.Router();
         const jsonParser = express.json({ limit: "64kb" });
-        const formParser = express.urlencoded({ extended: false,
-            limit: "64kb" });
+        const formParser = express.urlencoded({ extended: false, limit: "64kb" });
 
         // RFC 9728 Protected Resource Metadata (root and path-scoped variants)
-        const makeProtectedResourceHandler = (resourcePath: string) => async (req: Request, res: Response) => {
-            const settings = await getApiMcpSettings();
-            const baseUrl = await resolvePublicBaseUrl(req, settings);
-            res.json({
-                resource: `${baseUrl}${resourcePath}`,
-                authorization_servers: [ baseUrl ],
-                scopes_supported: settings.apiAllowedScopes,
-                bearer_methods_supported: [ "header" ],
-                resource_name: "Arbour",
-            });
-        };
+        const makeProtectedResourceHandler =
+            (resourcePath: string) => async (req: Request, res: Response) => {
+                const settings = await getApiMcpSettings();
+                const baseUrl = await resolvePublicBaseUrl(req, settings);
+                res.json({
+                    resource: `${baseUrl}${resourcePath}`,
+                    authorization_servers: [baseUrl],
+                    scopes_supported: settings.apiAllowedScopes,
+                    bearer_methods_supported: ["header"],
+                    resource_name: "Arbour",
+                });
+            };
 
-        router.get("/.well-known/oauth-protected-resource", requireApiEnabled, makeProtectedResourceHandler(""));
-        router.get("/.well-known/oauth-protected-resource/mcp", requireApiEnabled, makeProtectedResourceHandler("/mcp"));
-        router.get("/.well-known/oauth-protected-resource/api/v1", requireApiEnabled, makeProtectedResourceHandler("/api/v1"));
+        router.get(
+            "/.well-known/oauth-protected-resource",
+            requireApiEnabled,
+            makeProtectedResourceHandler(""),
+        );
+        router.get(
+            "/.well-known/oauth-protected-resource/mcp",
+            requireApiEnabled,
+            makeProtectedResourceHandler("/mcp"),
+        );
+        router.get(
+            "/.well-known/oauth-protected-resource/api/v1",
+            requireApiEnabled,
+            makeProtectedResourceHandler("/api/v1"),
+        );
 
         // RFC 8414 Authorization Server Metadata
-        router.get("/.well-known/oauth-authorization-server", requireApiEnabled, async (req, res) => {
-            const settings = await getApiMcpSettings();
-            const baseUrl = await resolvePublicBaseUrl(req, settings);
-            res.json({
-                issuer: baseUrl,
-                authorization_endpoint: `${baseUrl}/oauth/authorize`,
-                token_endpoint: `${baseUrl}/oauth/token`,
-                registration_endpoint: `${baseUrl}/oauth/register`,
-                revocation_endpoint: `${baseUrl}/oauth/revoke`,
-                response_types_supported: [ "code" ],
-                grant_types_supported: [ "authorization_code", "refresh_token" ],
-                token_endpoint_auth_methods_supported: [ "none" ],
-                code_challenge_methods_supported: [ "S256" ],
-                scopes_supported: settings.apiAllowedScopes,
-                resource_indicators_supported: true,
-            });
-        });
+        router.get(
+            "/.well-known/oauth-authorization-server",
+            requireApiEnabled,
+            async (req, res) => {
+                const settings = await getApiMcpSettings();
+                const baseUrl = await resolvePublicBaseUrl(req, settings);
+                res.json({
+                    issuer: baseUrl,
+                    authorization_endpoint: `${baseUrl}/oauth/authorize`,
+                    token_endpoint: `${baseUrl}/oauth/token`,
+                    registration_endpoint: `${baseUrl}/oauth/register`,
+                    revocation_endpoint: `${baseUrl}/oauth/revoke`,
+                    response_types_supported: ["code"],
+                    grant_types_supported: ["authorization_code", "refresh_token"],
+                    token_endpoint_auth_methods_supported: ["none"],
+                    code_challenge_methods_supported: ["S256"],
+                    scopes_supported: settings.apiAllowedScopes,
+                    resource_indicators_supported: true,
+                });
+            },
+        );
 
         // RFC 7591 Dynamic Client Registration
         router.post("/oauth/register", requireApiEnabled, jsonParser, async (req, res) => {
-            if (await registerRateLimiter.removeTokens(1) < 0) {
+            if ((await registerRateLimiter.removeTokens(1)) < 0) {
                 res.status(429).json({
                     error: "too_many_requests",
-                    error_description: "Too many client registration requests, please try again later.",
+                    error_description:
+                        "Too many client registration requests, please try again later.",
                 });
                 return;
             }
@@ -291,7 +320,9 @@ export class OAuthRouter extends Router {
                 const body = (req.body ?? {}) as Record<string, unknown>;
                 const result = registerClient({
                     clientName: typeof body.client_name === "string" ? body.client_name : undefined,
-                    redirectUris: Array.isArray(body.redirect_uris) ? body.redirect_uris.filter((u): u is string => typeof u === "string") : [],
+                    redirectUris: Array.isArray(body.redirect_uris)
+                        ? body.redirect_uris.filter((u): u is string => typeof u === "string")
+                        : [],
                 });
                 res.status(201).json(result);
             } catch (err) {
@@ -311,17 +342,26 @@ export class OAuthRouter extends Router {
                 const state = typeof req.query.state === "string" ? req.query.state : "";
 
                 if (responseType !== "code") {
-                    throw new OAuthError("unsupported_response_type", "Only response_type=code is supported");
+                    throw new OAuthError(
+                        "unsupported_response_type",
+                        "Only response_type=code is supported",
+                    );
                 }
                 const client = getClientById(clientId);
                 if (!client) {
                     throw new OAuthError("invalid_client", "Unknown client_id");
                 }
                 if (!client.redirectUris.includes(redirectUri)) {
-                    throw new OAuthError("invalid_redirect_uri", "redirect_uri is not registered for this client");
+                    throw new OAuthError(
+                        "invalid_redirect_uri",
+                        "redirect_uri is not registered for this client",
+                    );
                 }
                 if (!codeChallenge || codeChallengeMethod !== "S256") {
-                    throw new OAuthError("invalid_request", "PKCE with code_challenge_method=S256 is required");
+                    throw new OAuthError(
+                        "invalid_request",
+                        "PKCE with code_challenge_method=S256 is required",
+                    );
                 }
 
                 const qs = new URLSearchParams({
@@ -350,15 +390,19 @@ export class OAuthRouter extends Router {
                     throw new OAuthError("invalid_client", "Unknown client_id");
                 }
                 if (!client.redirectUris.includes(redirectUri)) {
-                    throw new OAuthError("invalid_redirect_uri", "redirect_uri is not registered for this client");
+                    throw new OAuthError(
+                        "invalid_redirect_uri",
+                        "redirect_uri is not registered for this client",
+                    );
                 }
 
                 const settings = await getApiMcpSettings();
                 const parsedRequested = parseScopeString(scopeParam);
                 // If client did not specify scopes, offer all server-allowed scopes
-                const candidateScopes = parsedRequested.length > 0
-                    ? intersectAllowedScopes(parsedRequested, settings.apiAllowedScopes)
-                    : [ ...settings.apiAllowedScopes ];
+                const candidateScopes =
+                    parsedRequested.length > 0
+                        ? intersectAllowedScopes(parsedRequested, settings.apiAllowedScopes)
+                        : [...settings.apiAllowedScopes];
 
                 const redirectHost = new URL(redirectUri).host;
 
@@ -369,7 +413,9 @@ export class OAuthRouter extends Router {
                     redirectUri,
                     redirectHost,
                     allowedScopes: candidateScopes.map((s) => API_SCOPE_METADATA[s]),
-                    blockedScopes: parsedRequested.filter((s) => !settings.apiAllowedScopes.includes(s)),
+                    blockedScopes: parsedRequested.filter(
+                        (s) => !settings.apiAllowedScopes.includes(s),
+                    ),
                 });
             } catch (err) {
                 sendOAuthError(res, err);
@@ -377,95 +423,115 @@ export class OAuthRouter extends Router {
         });
 
         // Consent approval/denial endpoint (authenticated with the user's Arbour UI JWT)
-        router.post("/oauth/authorize/decision", requireApiEnabled, jsonParser, async (req, res) => {
-            try {
-                // When disableAuth is active, block cross-site requests from silently minting OAuth tokens.
-                if (await Settings.get("disableAuth")) {
-                    const secFetchSite = req.headers["sec-fetch-site"];
-                    if (typeof secFetchSite === "string" && secFetchSite !== "same-origin" && secFetchSite !== "none") {
-                        res.status(403).json({
-                            ok: false,
-                            error: "forbidden",
-                            error_description: "Cross-site authorization decisions are not allowed.",
-                        });
-                        return;
-                    }
-                    const origin = req.headers.origin;
-                    if (typeof origin === "string") {
-                        const expectedOrigin = new URL(await resolvePublicBaseUrl(req, await getApiMcpSettings())).origin;
-                        if (origin !== expectedOrigin) {
+        router.post(
+            "/oauth/authorize/decision",
+            requireApiEnabled,
+            jsonParser,
+            async (req, res) => {
+                try {
+                    // When disableAuth is active, block cross-site requests from silently minting OAuth tokens.
+                    if (await Settings.get("disableAuth")) {
+                        const secFetchSite = req.headers["sec-fetch-site"];
+                        if (
+                            typeof secFetchSite === "string" &&
+                            secFetchSite !== "same-origin" &&
+                            secFetchSite !== "none"
+                        ) {
                             res.status(403).json({
                                 ok: false,
                                 error: "forbidden",
-                                error_description: "Origin mismatch on authorization decision.",
+                                error_description:
+                                    "Cross-site authorization decisions are not allowed.",
                             });
                             return;
                         }
+                        const origin = req.headers.origin;
+                        if (typeof origin === "string") {
+                            const expectedOrigin = new URL(
+                                await resolvePublicBaseUrl(req, await getApiMcpSettings()),
+                            ).origin;
+                            if (origin !== expectedOrigin) {
+                                res.status(403).json({
+                                    ok: false,
+                                    error: "forbidden",
+                                    error_description: "Origin mismatch on authorization decision.",
+                                });
+                                return;
+                            }
+                        }
                     }
-                }
 
-                const user = await verifyArbourUserJwt(server, req.headers.authorization);
-                if (!user) {
-                    res.status(401).json({
-                        ok: false,
-                        error: "unauthorized",
-                        error_description: "Please sign in to Arbour first.",
+                    const user = await verifyArbourUserJwt(server, req.headers.authorization);
+                    if (!user) {
+                        res.status(401).json({
+                            ok: false,
+                            error: "unauthorized",
+                            error_description: "Please sign in to Arbour first.",
+                        });
+                        return;
+                    }
+
+                    const body = (req.body ?? {}) as Record<string, unknown>;
+                    const approve = body.approve === true;
+                    const clientId = String(body.client_id ?? "");
+                    const redirectUri = String(body.redirect_uri ?? "");
+                    const codeChallenge = String(body.code_challenge ?? "");
+                    const state = typeof body.state === "string" ? body.state : "";
+
+                    const client = getClientById(clientId);
+                    if (!client || !client.redirectUris.includes(redirectUri)) {
+                        throw new OAuthError(
+                            "invalid_request",
+                            "Invalid client_id or redirect_uri",
+                        );
+                    }
+
+                    const target = new URL(redirectUri);
+
+                    if (!approve) {
+                        target.searchParams.set("error", "access_denied");
+                        target.searchParams.set(
+                            "error_description",
+                            "User denied authorization request",
+                        );
+                        if (state) {
+                            target.searchParams.set("state", state);
+                        }
+                        res.json({ ok: true, redirectUrl: target.toString() });
+                        return;
+                    }
+
+                    const approvedScopes = Array.isArray(body.scopes)
+                        ? parseScopeString(
+                              body.scopes
+                                  .filter((s): s is string => typeof s === "string")
+                                  .join(" "),
+                          )
+                        : [];
+
+                    const { code } = await createAuthorizationCode({
+                        clientId,
+                        userId: user.id,
+                        redirectUri,
+                        approvedScopes,
+                        codeChallenge,
                     });
-                    return;
-                }
 
-                const body = (req.body ?? {}) as Record<string, unknown>;
-                const approve = body.approve === true;
-                const clientId = String(body.client_id ?? "");
-                const redirectUri = String(body.redirect_uri ?? "");
-                const codeChallenge = String(body.code_challenge ?? "");
-                const state = typeof body.state === "string" ? body.state : "";
-
-                const client = getClientById(clientId);
-                if (!client || !client.redirectUris.includes(redirectUri)) {
-                    throw new OAuthError("invalid_request", "Invalid client_id or redirect_uri");
-                }
-
-                const target = new URL(redirectUri);
-
-                if (!approve) {
-                    target.searchParams.set("error", "access_denied");
-                    target.searchParams.set("error_description", "User denied authorization request");
+                    target.searchParams.set("code", code);
                     if (state) {
                         target.searchParams.set("state", state);
                     }
-                    res.json({ ok: true,
-                        redirectUrl: target.toString() });
-                    return;
+
+                    res.json({ ok: true, redirectUrl: target.toString() });
+                } catch (err) {
+                    sendOAuthError(res, err);
                 }
-
-                const approvedScopes = Array.isArray(body.scopes)
-                    ? parseScopeString(body.scopes.filter((s): s is string => typeof s === "string").join(" "))
-                    : [];
-
-                const { code } = await createAuthorizationCode({
-                    clientId,
-                    userId: user.id,
-                    redirectUri,
-                    approvedScopes,
-                    codeChallenge,
-                });
-
-                target.searchParams.set("code", code);
-                if (state) {
-                    target.searchParams.set("state", state);
-                }
-
-                res.json({ ok: true,
-                    redirectUrl: target.toString() });
-            } catch (err) {
-                sendOAuthError(res, err);
-            }
-        });
+            },
+        );
 
         // OAuth 2.1 Token Endpoint
         router.post("/oauth/token", requireApiEnabled, formParser, jsonParser, async (req, res) => {
-            if (await tokenRateLimiter.removeTokens(1) < 0) {
+            if ((await tokenRateLimiter.removeTokens(1)) < 0) {
                 res.status(429).json({
                     error: "too_many_requests",
                     error_description: "Too many token requests, please try again later.",
@@ -499,7 +565,10 @@ export class OAuthRouter extends Router {
                     return;
                 }
 
-                throw new OAuthError("unsupported_grant_type", `Unsupported grant_type '${grantType}'`);
+                throw new OAuthError(
+                    "unsupported_grant_type",
+                    `Unsupported grant_type '${grantType}'`,
+                );
             } catch (err) {
                 sendOAuthError(res, err);
             }

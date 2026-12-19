@@ -14,7 +14,7 @@ dayjs.extend(relativeTime);
 
 export interface LooseObject {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    [key: string]: any
+    [key: string]: any;
 }
 
 export interface BaseRes {
@@ -42,17 +42,18 @@ export const UNHEALTHY = 6;
 
 // Stack Status
 export class StackStatusInfo {
-
     private static INFOS_BY_ID = new Map<number, StackStatusInfo>();
     private static DEFAULT = new StackStatusInfo("?", [], "secondary", "secondary");
     static ALL: StackStatusInfo[] = [];
 
     static {
-        this.addInfo(new StackStatusInfo("unhealthy", [ UNHEALTHY ], "danger", "danger"));
-        this.addInfo(new StackStatusInfo("active", [ RUNNING ], "primary", "primary"));
-        this.addInfo(new StackStatusInfo("partially", [ RUNNING_AND_EXITED ], "info", "info"));
-        this.addInfo(new StackStatusInfo("exited", [ EXITED ], "warning", "warning"));
-        this.addInfo(new StackStatusInfo("inactive", [ CREATED_FILE, CREATED_STACK ], "dark", "secondary"));
+        this.addInfo(new StackStatusInfo("unhealthy", [UNHEALTHY], "danger", "danger"));
+        this.addInfo(new StackStatusInfo("active", [RUNNING], "primary", "primary"));
+        this.addInfo(new StackStatusInfo("partially", [RUNNING_AND_EXITED], "info", "info"));
+        this.addInfo(new StackStatusInfo("exited", [EXITED], "warning", "warning"));
+        this.addInfo(
+            new StackStatusInfo("inactive", [CREATED_FILE, CREATED_STACK], "dark", "secondary"),
+        );
     }
 
     private static addInfo(info: StackStatusInfo) {
@@ -66,7 +67,12 @@ export class StackStatusInfo {
         return this.INFOS_BY_ID.get(statusId) ?? this.DEFAULT;
     }
 
-    constructor(readonly label: string, readonly statusIds: number[], readonly badgeColor: string, readonly textColor: string ) {}
+    constructor(
+        readonly label: string,
+        readonly statusIds: number[],
+        readonly badgeColor: string,
+        readonly textColor: string,
+    ) {}
 }
 
 export interface StackStatusCounts {
@@ -116,7 +122,7 @@ export class StackFilter {
     status = new StackFilterCategory<string>("status");
     attributes = new StackFilterCategory<string>("attribute");
 
-    categories = [ this.agents, this.status, this.attributes ];
+    categories = [this.agents, this.status, this.attributes];
 
     isFilterSelected() {
         for (const category of this.categories) {
@@ -138,7 +144,7 @@ export class StackFilterCategory<T> {
     options: Record<string, T> = {};
     selected: Set<T> = new Set();
 
-    constructor(readonly label: string) { }
+    constructor(readonly label: string) {}
 
     hasOptions() {
         return Object.keys(this.options).length > 0;
@@ -189,14 +195,14 @@ export const acceptedComposeFileNames = [
  * @param str Input
  * @param length Default is 10 which means 0 - 9
  */
-export function intHash(str : string, length = 10) : number {
+export function intHash(str: string, length = 10): number {
     // A simple hashing function (you can use more complex hash functions if needed)
     let hash = 0;
     for (let i = 0; i < str.length; i++) {
         hash += str.charCodeAt(i);
     }
     // Normalize the hash to the range [0, 10]
-    return (hash % length + length) % length; // Ensure the result is non-negative
+    return ((hash % length) + length) % length; // Ensure the result is non-negative
 }
 
 /**
@@ -204,17 +210,14 @@ export function intHash(str : string, length = 10) : number {
  * @param ms Number of milliseconds to sleep for
  */
 export function sleep(ms: number) {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function isRecord(obj: unknown): obj is Record<string, unknown> {
     return typeof obj === "object" && obj !== null;
 }
 
-export function getNested<T>(
-    obj: unknown,
-    keys: string[]
-): T | undefined {
+export function getNested<T>(obj: unknown, keys: string[]): T | undefined {
     let current = obj;
     for (const key of keys) {
         if (!isRecord(current) || !Object.hasOwn(current, key)) {
@@ -234,7 +237,7 @@ export function genSecret(length = 64) {
     let secret = "";
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     const charsLength = chars.length;
-    for ( let i = 0; i < length; i++ ) {
+    for (let i = 0; i < length; i++) {
         secret += chars.charAt(getCryptoRandomInt(0, charsLength - 1));
     }
     return secret;
@@ -291,23 +294,45 @@ export function getCryptoRandomInt(min: number, max: number): number {
     }
 }
 
-export function getComposeTerminalName(endpoint : string, stack : string) {
+export function getComposeTerminalName(endpoint: string, stack: string) {
     return "compose-" + endpoint + "-" + stack;
 }
 
-export function getCombinedTerminalName(endpoint : string, stack : string) {
+export function getCombinedTerminalName(endpoint: string, stack: string) {
     return "combined-" + endpoint + "-" + stack;
 }
 
-export function getContainerTerminalName(endpoint : string, stackName : string, container : string, shell: string, index : number) {
-    return "container-terminal-" + endpoint + "-" + stackName + "-" + container + "-" + shell + "-" + index;
+export function getContainerTerminalName(
+    endpoint: string,
+    stackName: string,
+    container: string,
+    shell: string,
+    index: number,
+) {
+    return (
+        "container-terminal-" +
+        endpoint +
+        "-" +
+        stackName +
+        "-" +
+        container +
+        "-" +
+        shell +
+        "-" +
+        index
+    );
 }
 
-export function getContainerLogName(endpoint : string, stackName : string, container : string, index : number) {
+export function getContainerLogName(
+    endpoint: string,
+    stackName: string,
+    container: string,
+    index: number,
+) {
     return "container-log-" + endpoint + "-" + stackName + "-" + container + "-" + index;
 }
 
-export function getAgentMaintenanceTerminalName(endpoint : string) {
+export function getAgentMaintenanceTerminalName(endpoint: string) {
     return "agent-maintenance-" + endpoint;
 }
 
@@ -326,7 +351,7 @@ export function getAgentMaintenanceTerminalName(endpoint : string) {
  * @param input
  * @param hostname
  */
-export function parseDockerPort(input : string, hostname : string) {
+export function parseDockerPort(input: string, hostname: string) {
     let port;
     let display;
 
@@ -350,7 +375,6 @@ export function parseDockerPort(input : string, hostname : string) {
         }
 
         display = part1;
-
     } else {
         // Has colon, so it's a port mapping
         let hostPart = part1.substring(0, lastColon);
@@ -398,8 +422,7 @@ export function compareVersions(a: string, b: string): number {
         const coreStr = dashIdx === -1 ? clean : clean.slice(0, dashIdx);
         const pre = dashIdx === -1 ? "" : clean.slice(dashIdx + 1);
         const core = coreStr.split(".").map((n) => Number(n) || 0);
-        return { core,
-            pre };
+        return { core, pre };
     };
 
     const pa = parse(a);

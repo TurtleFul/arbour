@@ -35,7 +35,7 @@ function decodeTailUtf8(buf: Buffer): string {
 async function readStreamBounded(
     stream: ReadableStream<Uint8Array>,
     maxBytes: number,
-    keepTail: boolean
+    keepTail: boolean,
 ): Promise<{ text: string; truncated: boolean }> {
     const reader = stream.getReader();
     const chunks: Buffer[] = [];
@@ -88,23 +88,25 @@ async function readStreamBounded(
     }
 
     if (chunks.length === 0) {
-        return { text: "",
-            truncated };
+        return { text: "", truncated };
     }
 
     const combined = Buffer.concat(chunks, totalBytes);
     if (keepTail && truncated) {
-        const sliced = combined.length > maxBytes ? combined.subarray(combined.length - maxBytes) : combined;
-        return { text: decodeTailUtf8(sliced),
-            truncated: true };
+        const sliced =
+            combined.length > maxBytes ? combined.subarray(combined.length - maxBytes) : combined;
+        return { text: decodeTailUtf8(sliced), truncated: true };
     }
 
-    return { text: combined.toString("utf-8"),
-        truncated };
+    return { text: combined.toString("utf-8"), truncated };
 }
 
-export async function exec(cmd: string, args: string[], options?: ExecOptions): Promise<ExecResult> {
-    const proc = Bun.spawn([ cmd, ...args ], {
+export async function exec(
+    cmd: string,
+    args: string[],
+    options?: ExecOptions,
+): Promise<ExecResult> {
+    const proc = Bun.spawn([cmd, ...args], {
         cwd: options?.cwd,
         stdout: "pipe",
         stderr: "pipe",
@@ -139,7 +141,7 @@ export async function exec(cmd: string, args: string[], options?: ExecOptions): 
     }
 
     try {
-        const [ stdoutRes, stderrRes, exitCode ] = await Promise.all([
+        const [stdoutRes, stderrRes, exitCode] = await Promise.all([
             readStreamBounded(proc.stdout, maxBufferBytes, keepTail),
             readStreamBounded(proc.stderr, maxBufferBytes, keepTail),
             proc.exited,

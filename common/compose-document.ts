@@ -11,7 +11,10 @@ import type { LooseObject } from "./util-common";
 // @ts-expect-error @inventage/envsubst has no type declarations
 import { replaceVariablesSync } from "@inventage/envsubst";
 
-function convertToBoolean(value: unknown, fallbackVal: boolean | undefined = undefined): boolean | undefined {
+function convertToBoolean(
+    value: unknown,
+    fallbackVal: boolean | undefined = undefined,
+): boolean | undefined {
     if (value === true || value === "true") {
         return true;
     }
@@ -24,14 +27,13 @@ function convertToBoolean(value: unknown, fallbackVal: boolean | undefined = und
 }
 
 export type ComposeData = {
-    data: any,
-    envsubstData: any
-}
+    data: any;
+    envsubstData: any;
+};
 
 export const X_ARBOUR = "x-arbour";
 
 export class ComposeDocument {
-
     public readonly composeData: ComposeData;
     protected doc: Document;
 
@@ -56,12 +58,12 @@ export class ComposeDocument {
             this.doc = mainDoc.doc;
             this.composeData = {
                 data: mainDoc.data,
-                envsubstData
+                envsubstData,
             };
         } else {
             this.composeData = {
                 data: {},
-                envsubstData: {}
+                envsubstData: {},
             };
             this.doc = new Document();
         }
@@ -88,7 +90,7 @@ export class ComposeDocument {
 
         return {
             data,
-            doc
+            doc,
         };
     }
 
@@ -119,10 +121,14 @@ export abstract class ComposeNode {
 
     protected valid = true;
 
-    constructor(public name: string, protected baseComposeData: ComposeData, protected parentNode?: ComposeNode) {
+    constructor(
+        public name: string,
+        protected baseComposeData: ComposeData,
+        protected parentNode?: ComposeNode,
+    ) {
         this.composeData = {
             data: this.check(baseComposeData.data[name]),
-            envsubstData: this.check(baseComposeData.envsubstData[name])
+            envsubstData: this.check(baseComposeData.envsubstData[name]),
         };
     }
 
@@ -161,7 +167,9 @@ export abstract class ComposeNode {
             this.composeData.envsubstData = data;
             this.baseComposeData.envsubstData[this.name] = data;
         } else {
-            throw new Error("Invalid type '" + (typeof data) + "' for '" + this.constructor.name + "'");
+            throw new Error(
+                "Invalid type '" + typeof data + "' for '" + this.constructor.name + "'",
+            );
         }
     }
 
@@ -190,8 +198,11 @@ export abstract class ComposeNode {
 }
 
 export class ComposeMap extends ComposeNode {
-
-    constructor(public name: string, protected baseComposeData: ComposeData, protected parentNode?: ComposeNode) {
+    constructor(
+        public name: string,
+        protected baseComposeData: ComposeData,
+        protected parentNode?: ComposeNode,
+    ) {
         super(name, baseComposeData, parentNode);
     }
 
@@ -211,7 +222,7 @@ export class ComposeMap extends ComposeNode {
         return Object.keys(this.composeData.data);
     }
 
-    entries<T = any>(mapFct: (key: any) => T = (key => this.get(key))): Record<string, T> {
+    entries<T = any>(mapFct: (key: any) => T = (key) => this.get(key)): Record<string, T> {
         return this.names.reduce<Record<string, T>>(
             (acc, name) => {
                 if (name !== "__proto__" && name !== "constructor" && name !== "prototype") {
@@ -219,7 +230,7 @@ export class ComposeMap extends ComposeNode {
                 }
                 return acc;
             },
-            {} as Record<string, T>
+            {} as Record<string, T>,
         );
     }
 
@@ -252,14 +263,21 @@ export class ComposeMap extends ComposeNode {
         if (Object.hasOwn(this.composeData.data, name)) {
             delete this.composeData.data[name];
         }
-        if (this.composeData.envsubstData !== this.composeData.data && Object.hasOwn(this.composeData.envsubstData, name)) {
+        if (
+            this.composeData.envsubstData !== this.composeData.data &&
+            Object.hasOwn(this.composeData.envsubstData, name)
+        ) {
             delete this.composeData.envsubstData[name];
         }
     }
 }
 
 export class ComposeArray extends ComposeNode {
-    constructor(public name: string, protected baseComposeData: ComposeData, protected parentNode?: ComposeNode) {
+    constructor(
+        public name: string,
+        protected baseComposeData: ComposeData,
+        protected parentNode?: ComposeNode,
+    ) {
         super(name, baseComposeData, parentNode);
     }
 
@@ -310,7 +328,6 @@ export class ComposeArray extends ComposeNode {
 }
 
 export class ComposeNetworks extends ComposeMap {
-
     constructor(protected baseComposeData: ComposeData) {
         super("networks", baseComposeData);
     }
@@ -325,8 +342,10 @@ export class ComposeNetworks extends ComposeMap {
 }
 
 export class ComposeNetwork extends ComposeMap {
-
-    constructor(public name: string, protected networks: ComposeNetworks) {
+    constructor(
+        public name: string,
+        protected networks: ComposeNetworks,
+    ) {
         super(name, networks.composeData, networks);
     }
 
@@ -345,7 +364,6 @@ export class ComposeNetwork extends ComposeMap {
 }
 
 export class ComposeServices extends ComposeMap {
-
     constructor(protected baseComposeData: ComposeData) {
         super("services", baseComposeData);
     }
@@ -360,12 +378,14 @@ export class ComposeServices extends ComposeMap {
 }
 
 export class ComposeService extends ComposeMap {
-
-    constructor(public name: string, protected services: ComposeServices) {
+    constructor(
+        public name: string,
+        protected services: ComposeServices,
+    ) {
         super(name, services.composeData, services);
     }
 
-    get networks() : ComposeArray {
+    get networks(): ComposeArray {
         return this.getComposeArray("networks");
     }
 
@@ -447,7 +467,6 @@ export class ComposeService extends ComposeMap {
 }
 
 export class ComposeArbour extends ComposeMap {
-
     constructor(protected baseComposeData: ComposeData) {
         super(X_ARBOUR, baseComposeData);
     }
@@ -458,8 +477,10 @@ export class ComposeArbour extends ComposeMap {
 }
 
 export class ComposeLabels extends ComposeNode {
-
-    constructor(protected baseComposeData: ComposeData, protected parentNode?: ComposeNode) {
+    constructor(
+        protected baseComposeData: ComposeData,
+        protected parentNode?: ComposeNode,
+    ) {
         super("labels", baseComposeData, parentNode);
     }
 
@@ -503,7 +524,7 @@ export class ComposeLabels extends ComposeNode {
                     acc[key] = value;
                     return acc;
                 },
-                {} as Record<string, string>
+                {} as Record<string, string>,
             );
         } else {
             return data;
@@ -513,7 +534,7 @@ export class ComposeLabels extends ComposeNode {
     setLabels(labels: Record<string, any>) {
         this.prepareWrite();
         if (this.isArray) {
-            this.replace(Object.entries(labels).map(([ key, value ]) => `${key}=${value ?? ""}`));
+            this.replace(Object.entries(labels).map(([key, value]) => `${key}=${value ?? ""}`));
         } else {
             this.replace(labels);
         }
@@ -555,14 +576,14 @@ export class ComposeLabels extends ComposeNode {
     }
 }
 
-function envsubst(string : string, variables : LooseObject) : string {
+function envsubst(string: string, variables: LooseObject): string {
     return replaceVariablesSync(string, variables)[0];
 }
 
 /**
  * Recursively substitutes environment variables across maps, sequences, pairs, and scalars.
  */
-function traverseYAMLNode(node : unknown, env : DotenvParseOutput) : void {
+function traverseYAMLNode(node: unknown, env: DotenvParseOutput): void {
     if (isPair(node)) {
         traverseYAMLNode(node.value, env);
     } else if (isMap(node) || isSeq(node)) {
@@ -574,7 +595,7 @@ function traverseYAMLNode(node : unknown, env : DotenvParseOutput) : void {
     }
 }
 
-function copyYAMLComments(doc : Document, src : Document) {
+function copyYAMLComments(doc: Document, src: Document) {
     doc.comment = src.comment;
     doc.commentBefore = src.commentBefore;
 
@@ -614,12 +635,14 @@ function copyYAMLCommentsItems(items: any, srcItems: any) {
 
     for (let i = 0; i < items.length; i++) {
         const item: any = items[i];
-        const srcIndex = item instanceof Pair
-            ? (pairIndexByKey.get(JSON.stringify(item.key)) ?? -1)
-            : (itemIndexByContent.get(`${JSON.stringify(item.key)}\0${JSON.stringify(item.value)}`) ?? -1);
+        const srcIndex =
+            item instanceof Pair
+                ? (pairIndexByKey.get(JSON.stringify(item.key)) ?? -1)
+                : (itemIndexByContent.get(
+                      `${JSON.stringify(item.key)}\0${JSON.stringify(item.value)}`,
+                  ) ?? -1);
 
         if (srcIndex !== -1) {
-
             const srcItem: any = srcItems[srcIndex];
 
             const nextSrcItem: any = srcItems[srcIndex + 1];

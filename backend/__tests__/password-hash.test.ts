@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { generatePasswordHash, verifyPassword, needRehashPassword, shake256 } from "../password-hash";
+import {
+    generatePasswordHash,
+    verifyPassword,
+    needRehashPassword,
+    shake256,
+} from "../password-hash";
 
 describe("generatePasswordHash / verifyPassword", () => {
     test("correct password verifies", async () => {
@@ -12,10 +17,10 @@ describe("generatePasswordHash / verifyPassword", () => {
         expect(await verifyPassword("wrong", hash)).toBe(false);
     });
 
-    test("empty password round-trips", async () => {
-        const hash = await generatePasswordHash("");
-        expect(await verifyPassword("", hash)).toBe(true);
-        expect(await verifyPassword("notempty", hash)).toBe(false);
+    test("rejects empty password", async () => {
+        await expect(generatePasswordHash("")).rejects.toThrow("Password must not be empty");
+        const hash = await generatePasswordHash("hunter2");
+        expect(await verifyPassword("", hash)).toBe(false);
     });
 
     test("two hashes of the same password differ (salt)", async () => {
@@ -62,7 +67,7 @@ describe("shake256", () => {
     test("respects output length parameter", () => {
         const short = shake256("data", 8);
         const long = shake256("data", 32);
-        expect(short).toHaveLength(16);  // 8 bytes = 16 hex chars
-        expect(long).toHaveLength(64);   // 32 bytes = 64 hex chars
+        expect(short).toHaveLength(16); // 8 bytes = 16 hex chars
+        expect(long).toHaveLength(64); // 32 bytes = 64 hex chars
     });
 });

@@ -4,8 +4,8 @@ import { renderSafeMarkdown } from "../markdown";
 
 describe("escapeHtml", () => {
     test("escapes HTML metacharacters", () => {
-        expect(escapeHtml("<script>alert(\"xss\")</script>")).toBe(
-            "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"
+        expect(escapeHtml('<script>alert("xss")</script>')).toBe(
+            "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;",
         );
         expect(escapeHtml("a & b 'c'")).toBe("a &amp; b &#39;c&#39;");
     });
@@ -32,17 +32,21 @@ describe("isSafeHttpUrl", () => {
 
 describe("renderSafeMarkdown", () => {
     test("escapes raw HTML tags and strips javascript: links", () => {
-        const html = renderSafeMarkdown("<script>alert(1)</script>\n\n[click](javascript:alert(2)) [ok](https://example.com)");
+        const html = renderSafeMarkdown(
+            "<script>alert(1)</script>\n\n[click](javascript:alert(2)) [ok](https://example.com)",
+        );
         expect(html).not.toContain("<script>");
         expect(html).not.toContain("javascript:");
         expect(html).toContain("&lt;script&gt;");
-        expect(html).toContain("href=\"https://example.com\"");
+        expect(html).toContain('href="https://example.com"');
     });
 
     test("sanitizes unsafe markdown image URLs and allows https images", () => {
-        const html = renderSafeMarkdown("![bad](javascript:alert(1)) ![data](data:image/svg+xml,<svg/>) ![ok](https://example.com/a.png)");
+        const html = renderSafeMarkdown(
+            "![bad](javascript:alert(1)) ![data](data:image/svg+xml,<svg/>) ![ok](https://example.com/a.png)",
+        );
         expect(html).not.toContain("javascript:");
         expect(html).not.toContain("data:image");
-        expect(html).toContain("<img src=\"https://example.com/a.png\" alt=\"ok\" />");
+        expect(html).toContain('<img src="https://example.com/a.png" alt="ok" />');
     });
 });

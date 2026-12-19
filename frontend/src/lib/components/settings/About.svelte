@@ -1,14 +1,14 @@
 <script lang="ts">
-import { t } from "svelte-i18n";
-import { socketStore } from "#lib/stores/socket.svelte";
-import { settingsStore } from "#lib/stores/settings.svelte";
-import AppLogo from "#lib/components/AppLogo.svelte";
+    import { t } from "svelte-i18n";
+    import { socketStore } from "#lib/stores/socket.svelte";
+    import { settingsStore } from "#lib/stores/settings.svelte";
+    import AppLogo from "#lib/components/AppLogo.svelte";
 </script>
 
 <div class="text-center my-4">
     <AppLogo size={160} />
     <div class="app-name mt-2">Arbour</div>
-    <div class="version-line">{$t("Version")}: {socketStore.info.version as string ?? "—"}</div>
+    <div class="version-line">{$t("Version")}: {(socketStore.info.version as string) ?? "—"}</div>
     <div class="text-muted">{$t("Frontend Version")}: {FRONTEND_VERSION}</div>
 
     {#if !socketStore.isFrontendBackendVersionMatched}
@@ -36,7 +36,9 @@ import AppLogo from "#lib/components/AppLogo.svelte";
                 bind:checked={settingsStore.settings.checkUpdate}
                 onchange={() => settingsStore.save()}
             />
-            <label class="form-check-label" for="check-update">{$t("Show update if available")}</label>
+            <label class="form-check-label" for="check-update"
+                >{$t("Show update if available")}</label
+            >
         </div>
         <div class="form-check form-switch">
             <input
@@ -53,6 +55,11 @@ import AppLogo from "#lib/components/AppLogo.svelte";
 </div>
 
 <style>
-.app-name { font-size: 1.5rem; font-weight: bold; }
-.version-line { font-size: 0.95rem; }
+    .app-name {
+        font-size: 1.5rem;
+        font-weight: bold;
+    }
+    .version-line {
+        font-size: 0.95rem;
+    }
 </style>

@@ -12,7 +12,10 @@ import { ValidationError } from "../util-server";
 import { log } from "../log";
 
 class InsufficientScopeError extends Error {
-    constructor(public readonly requiredScope: ApiScope, message: string) {
+    constructor(
+        public readonly requiredScope: ApiScope,
+        message: string,
+    ) {
         super(message);
         this.name = "InsufficientScopeError";
     }
@@ -42,7 +45,11 @@ function formatError(err: unknown) {
         code = "validation_error";
     } else {
         const lower = message.toLowerCase();
-        if (lower.includes("not found") || lower.includes("unknown host") || lower.includes("does not exist")) {
+        if (
+            lower.includes("not found") ||
+            lower.includes("unknown host") ||
+            lower.includes("does not exist")
+        ) {
             status = 404;
             code = "not_found";
         }
@@ -53,11 +60,15 @@ function formatError(err: unknown) {
         content: [
             {
                 type: "text" as const,
-                text: JSON.stringify({
-                    error: code,
-                    status,
-                    message,
-                }, null, 2),
+                text: JSON.stringify(
+                    {
+                        error: code,
+                        status,
+                        message,
+                    },
+                    null,
+                    2,
+                ),
             },
         ],
     };
@@ -85,7 +96,8 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
             "list_hosts",
             {
                 title: "List Hosts",
-                description: "List the local Arbour host and all connected remote Arbour hosts with their online status.",
+                description:
+                    "List the local Arbour host and all connected remote Arbour hosts with their online status.",
                 inputSchema: {},
                 annotations: {
                     readOnlyHint: true,
@@ -93,7 +105,7 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async () => runTool(() => ({ hosts: server.stackService.listHosts() }))
+            async () => runTool(() => ({ hosts: server.stackService.listHosts() })),
         );
 
         mcp.registerResource(
@@ -112,7 +124,7 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                         text: JSON.stringify({ hosts: server.stackService.listHosts() }, null, 2),
                     },
                 ],
-            })
+            }),
         );
     }
 
@@ -123,7 +135,12 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                 title: "List Stacks",
                 description: "List all Docker Compose stacks on a host (defaults to 'local').",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint from list_hosts)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe(
+                            "Host identifier ('local' or remote host endpoint from list_hosts)",
+                        ),
                 },
                 annotations: {
                     readOnlyHint: true,
@@ -131,21 +148,29 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host }) => runTool(async () => ({
-                host,
-                stacks: await server.stackService.listStacks(host),
-            }))
+            async ({ host }) =>
+                runTool(async () => ({
+                    host,
+                    stacks: await server.stackService.listStacks(host),
+                })),
         );
 
         mcp.registerTool(
             "get_stack",
             {
                 title: "Get Stack",
-                description: "Get a stack's compose.yaml, service statuses, and metadata. Set includeEnv=true to include .env (requires stacks:env:read).",
+                description:
+                    "Get a stack's compose.yaml, service statuses, and metadata. Set includeEnv=true to include .env (requires stacks:env:read).",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
-                    includeEnv: z.boolean().default(false).describe("Include .env file contents (requires stacks:env:read scope)"),
+                    includeEnv: z
+                        .boolean()
+                        .default(false)
+                        .describe("Include .env file contents (requires stacks:env:read scope)"),
                 },
                 annotations: {
                     readOnlyHint: true,
@@ -153,27 +178,45 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host, name, includeEnv }) => runTool(async () => {
-                if (includeEnv && !has("stacks:env:read")) {
-                    throw new InsufficientScopeError("stacks:env:read", "Reading .env requires the 'stacks:env:read' scope.");
-                }
-                const stack = await server.stackService.getStack(host, name, { includeEnv });
-                return { host,
-                    stack };
-            })
+            async ({ host, name, includeEnv }) =>
+                runTool(async () => {
+                    if (includeEnv && !has("stacks:env:read")) {
+                        throw new InsufficientScopeError(
+                            "stacks:env:read",
+                            "Reading .env requires the 'stacks:env:read' scope.",
+                        );
+                    }
+                    const stack = await server.stackService.getStack(host, name, { includeEnv });
+                    return { host, stack };
+                }),
         );
 
         mcp.registerTool(
             "get_stack_logs",
             {
                 title: "Get Stack Logs",
-                description: "Fetch a bounded snapshot of Docker Compose logs for a stack or a specific service.",
+                description:
+                    "Fetch a bounded snapshot of Docker Compose logs for a stack or a specific service.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
                     service: z.string().optional().describe("Optional service name to filter logs"),
-                    tail: z.number().int().min(1).max(1000).default(100).describe("Number of trailing log lines (1-1000)"),
-                    since: z.string().optional().describe("Show logs since timestamp or relative duration (e.g. '10m', '1h')"),
+                    tail: z
+                        .number()
+                        .int()
+                        .min(1)
+                        .max(1000)
+                        .default(100)
+                        .describe("Number of trailing log lines (1-1000)"),
+                    since: z
+                        .string()
+                        .optional()
+                        .describe(
+                            "Show logs since timestamp or relative duration (e.g. '10m', '1h')",
+                        ),
                 },
                 annotations: {
                     readOnlyHint: true,
@@ -181,25 +224,28 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host, name, service, tail, since }) => runTool(async () => {
-                const result = await server.stackService.getStackLogs(host, name, {
-                    service: service?.trim() || undefined,
-                    tail,
-                    since: since?.trim() || undefined,
-                });
-                return { host,
-                    name,
-                    ...result };
-            })
+            async ({ host, name, service, tail, since }) =>
+                runTool(async () => {
+                    const result = await server.stackService.getStackLogs(host, name, {
+                        service: service?.trim() || undefined,
+                        tail,
+                        since: since?.trim() || undefined,
+                    });
+                    return { host, name, ...result };
+                }),
         );
 
         mcp.registerTool(
             "get_stack_events",
             {
                 title: "Get Stack Events",
-                description: "Fetch lifecycle event history (deploy, start, stop, restart, update) for a stack.",
+                description:
+                    "Fetch lifecycle event history (deploy, start, stop, restart, update) for a stack.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
                     service: z.string().optional().describe("Optional service name filter"),
                 },
@@ -209,11 +255,12 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host, name, service }) => runTool(async () => ({
-                host,
-                name,
-                events: await server.stackService.getStackEvents(host, name, service ?? ""),
-            }))
+            async ({ host, name, service }) =>
+                runTool(async () => ({
+                    host,
+                    name,
+                    events: await server.stackService.getStackEvents(host, name, service ?? ""),
+                })),
         );
 
         mcp.registerTool(
@@ -222,7 +269,10 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                 title: "Get Stack Stats",
                 description: "Fetch live CPU and memory usage stats for services in a stack.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
                 },
                 annotations: {
@@ -231,11 +281,12 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host, name }) => runTool(async () => ({
-                host,
-                name,
-                stats: await server.stackService.getStackStats(host, name),
-            }))
+            async ({ host, name }) =>
+                runTool(async () => ({
+                    host,
+                    name,
+                    stats: await server.stackService.getStackStats(host, name),
+                })),
         );
 
         mcp.registerTool(
@@ -244,7 +295,10 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                 title: "Inspect Container",
                 description: "Run docker inspect on a container on the specified host.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     container: z.string().min(1).describe("Container name or ID"),
                 },
                 annotations: {
@@ -253,16 +307,19 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host, container }) => runTool(async () => ({
-                host,
-                container,
-                inspection: await server.stackService.inspectContainer(host, container),
-            }))
+            async ({ host, container }) =>
+                runTool(async () => ({
+                    host,
+                    container,
+                    inspection: await server.stackService.inspectContainer(host, container),
+                })),
         );
 
         mcp.registerResource(
             "stack-compose",
-            new ResourceTemplate("arbour://hosts/{host}/stacks/{name}/compose.yaml", { list: undefined }),
+            new ResourceTemplate("arbour://hosts/{host}/stacks/{name}/compose.yaml", {
+                list: undefined,
+            }),
             {
                 title: "Stack Compose File",
                 description: "Compose YAML definition for a stack",
@@ -271,7 +328,9 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
             async (uri, variables) => {
                 const host = String(variables.host ?? "local");
                 const name = String(variables.name ?? "");
-                const stackData = await server.stackService.getStack(host, name, { includeEnv: false });
+                const stackData = await server.stackService.getStack(host, name, {
+                    includeEnv: false,
+                });
                 return {
                     contents: [
                         {
@@ -281,7 +340,7 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                         },
                     ],
                 };
-            }
+            },
         );
     }
 
@@ -290,13 +349,25 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
             "stack_action",
             {
                 title: "Stack Lifecycle Action",
-                description: "Run a lifecycle action on a stack: start, stop, restart, down, or update (pulls latest images and redeploys).",
+                description:
+                    "Run a lifecycle action on a stack: start, stop, restart, down, or update (pulls latest images and redeploys).",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
-                    action: z.enum([ "start", "stop", "restart", "down", "update" ]).describe("Lifecycle action to perform"),
-                    pruneAfterUpdate: z.boolean().default(false).describe("Prune dangling images after update"),
-                    pruneAllAfterUpdate: z.boolean().default(false).describe("Prune all unused images after update"),
+                    action: z
+                        .enum(["start", "stop", "restart", "down", "update"])
+                        .describe("Lifecycle action to perform"),
+                    pruneAfterUpdate: z
+                        .boolean()
+                        .default(false)
+                        .describe("Prune dangling images after update"),
+                    pruneAllAfterUpdate: z
+                        .boolean()
+                        .default(false)
+                        .describe("Prune all unused images after update"),
                 },
                 annotations: {
                     readOnlyHint: false,
@@ -305,31 +376,41 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, action, pruneAfterUpdate, pruneAllAfterUpdate }) => runTool(async () => {
-                const result = await server.stackService.runStackAction(host, name, action, {
-                    pruneAfterUpdate,
-                    pruneAllAfterUpdate,
-                    trigger: "mcp",
-                });
-                return { host,
-                    name,
-                    action,
-                    ...result };
-            })
+            async ({ host, name, action, pruneAfterUpdate, pruneAllAfterUpdate }) =>
+                runTool(async () => {
+                    const result = await server.stackService.runStackAction(host, name, action, {
+                        pruneAfterUpdate,
+                        pruneAllAfterUpdate,
+                        trigger: "mcp",
+                    });
+                    return { host, name, action, ...result };
+                }),
         );
 
         mcp.registerTool(
             "service_action",
             {
                 title: "Service Lifecycle Action",
-                description: "Run a lifecycle action on a single service inside a stack: start, stop, restart, recreate, or update.",
+                description:
+                    "Run a lifecycle action on a single service inside a stack: start, stop, restart, recreate, or update.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
                     service: z.string().min(1).describe("Service name"),
-                    action: z.enum([ "start", "stop", "restart", "recreate", "update" ]).describe("Action to perform on the service"),
-                    pruneAfterUpdate: z.boolean().default(false).describe("Prune dangling images after update"),
-                    pruneAllAfterUpdate: z.boolean().default(false).describe("Prune all unused images after update"),
+                    action: z
+                        .enum(["start", "stop", "restart", "recreate", "update"])
+                        .describe("Action to perform on the service"),
+                    pruneAfterUpdate: z
+                        .boolean()
+                        .default(false)
+                        .describe("Prune dangling images after update"),
+                    pruneAllAfterUpdate: z
+                        .boolean()
+                        .default(false)
+                        .describe("Prune all unused images after update"),
                 },
                 annotations: {
                     readOnlyHint: false,
@@ -338,18 +419,21 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, service, action, pruneAfterUpdate, pruneAllAfterUpdate }) => runTool(async () => {
-                const result = await server.stackService.runServiceAction(host, name, service, action, {
-                    pruneAfterUpdate,
-                    pruneAllAfterUpdate,
-                    trigger: "mcp",
-                });
-                return { host,
-                    name,
-                    service,
-                    action,
-                    ...result };
-            })
+            async ({ host, name, service, action, pruneAfterUpdate, pruneAllAfterUpdate }) =>
+                runTool(async () => {
+                    const result = await server.stackService.runServiceAction(
+                        host,
+                        name,
+                        service,
+                        action,
+                        {
+                            pruneAfterUpdate,
+                            pruneAllAfterUpdate,
+                            trigger: "mcp",
+                        },
+                    );
+                    return { host, name, service, action, ...result };
+                }),
         );
     }
 
@@ -358,13 +442,25 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
             "create_stack",
             {
                 title: "Create Stack",
-                description: "Create a new Docker Compose stack and optionally deploy it immediately.",
+                description:
+                    "Create a new Docker Compose stack and optionally deploy it immediately.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
-                    name: z.string().min(1).describe("New stack name (lowercase letters, digits, hyphens, underscores)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
+                    name: z
+                        .string()
+                        .min(1)
+                        .describe(
+                            "New stack name (lowercase letters, digits, hyphens, underscores)",
+                        ),
                     composeYAML: z.string().min(1).describe("Docker Compose YAML content"),
                     composeENV: z.string().optional().describe("Optional .env file content"),
-                    deploy: z.boolean().default(false).describe("If true, deploy immediately with docker compose up -d"),
+                    deploy: z
+                        .boolean()
+                        .default(false)
+                        .describe("If true, deploy immediately with docker compose up -d"),
                 },
                 annotations: {
                     readOnlyHint: false,
@@ -373,29 +469,41 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, composeYAML, composeENV, deploy }) => runTool(async () => (
-                await server.stackService.saveStack(host, {
-                    name,
-                    composeYAML,
-                    composeENV: composeENV ?? "",
-                    isAdd: true,
-                    deploy,
-                    trigger: "mcp",
-                })
-            ))
+            async ({ host, name, composeYAML, composeENV, deploy }) =>
+                runTool(
+                    async () =>
+                        await server.stackService.saveStack(host, {
+                            name,
+                            composeYAML,
+                            composeENV: composeENV ?? "",
+                            isAdd: true,
+                            deploy,
+                            trigger: "mcp",
+                        }),
+                ),
         );
 
         mcp.registerTool(
             "update_stack_compose",
             {
                 title: "Update Stack Compose",
-                description: "Update an existing stack's compose.yaml (and optionally .env) and optionally deploy the changes.",
+                description:
+                    "Update an existing stack's compose.yaml (and optionally .env) and optionally deploy the changes.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Existing stack name"),
                     composeYAML: z.string().min(1).describe("Updated Docker Compose YAML content"),
-                    composeENV: z.string().optional().describe("Optional updated .env file content"),
-                    deploy: z.boolean().default(false).describe("If true, redeploy immediately after saving"),
+                    composeENV: z
+                        .string()
+                        .optional()
+                        .describe("Optional updated .env file content"),
+                    deploy: z
+                        .boolean()
+                        .default(false)
+                        .describe("If true, redeploy immediately after saving"),
                 },
                 annotations: {
                     readOnlyHint: false,
@@ -404,16 +512,18 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: true,
                 },
             },
-            async ({ host, name, composeYAML, composeENV, deploy }) => runTool(async () => (
-                await server.stackService.saveStack(host, {
-                    name,
-                    composeYAML,
-                    composeENV,
-                    isAdd: false,
-                    deploy,
-                    trigger: "mcp",
-                })
-            ))
+            async ({ host, name, composeYAML, composeENV, deploy }) =>
+                runTool(
+                    async () =>
+                        await server.stackService.saveStack(host, {
+                            name,
+                            composeYAML,
+                            composeENV,
+                            isAdd: false,
+                            deploy,
+                            trigger: "mcp",
+                        }),
+                ),
         );
 
         mcp.registerTool(
@@ -422,7 +532,10 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                 title: "Deploy Stack",
                 description: "Deploy (docker compose up -d --remove-orphans) an existing stack.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name"),
                 },
                 annotations: {
@@ -432,15 +545,13 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: true,
                 },
             },
-            async ({ host, name }) => runTool(async () => {
-                const result = await server.stackService.runStackAction(host, name, "deploy", {
-                    trigger: "mcp",
-                });
-                return { host,
-                    name,
-                    action: "deploy",
-                    ...result };
-            })
+            async ({ host, name }) =>
+                runTool(async () => {
+                    const result = await server.stackService.runStackAction(host, name, "deploy", {
+                        trigger: "mcp",
+                    });
+                    return { host, name, action: "deploy", ...result };
+                }),
         );
     }
 
@@ -449,9 +560,13 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
             "delete_stack",
             {
                 title: "Delete Stack",
-                description: "Permanently tear down (docker compose down) and remove a stack directory. Destructive.",
+                description:
+                    "Permanently tear down (docker compose down) and remove a stack directory. Destructive.",
                 inputSchema: {
-                    host: z.string().default("local").describe("Host identifier ('local' or remote host endpoint)"),
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
                     name: z.string().min(1).describe("Stack name to permanently delete"),
                 },
                 annotations: {
@@ -461,13 +576,11 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
                     openWorldHint: false,
                 },
             },
-            async ({ host, name }) => runTool(async () => {
-                const result = await server.stackService.deleteStack(host, name);
-                return { host,
-                    name,
-                    deleted: true,
-                    ...result };
-            })
+            async ({ host, name }) =>
+                runTool(async () => {
+                    const result = await server.stackService.deleteStack(host, name);
+                    return { host, name, deleted: true, ...result };
+                }),
         );
     }
 
@@ -497,7 +610,10 @@ export class McpRouter extends Router {
                 await mcp.connect(transport);
                 await transport.handleRequest(req, res, req.body);
             } catch (err) {
-                log.error("mcp", `MCP request error: ${err instanceof Error ? err.message : String(err)}`);
+                log.error(
+                    "mcp",
+                    `MCP request error: ${err instanceof Error ? err.message : String(err)}`,
+                );
                 if (!res.headersSent) {
                     res.status(500).json({
                         jsonrpc: "2.0",

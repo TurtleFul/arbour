@@ -16,7 +16,7 @@ describe("Multi-host agent proxying integration", () => {
     const clients: TestSocketClient[] = [];
 
     beforeAll(async () => {
-        [ primary, agent ] = await Promise.all([
+        [primary, agent] = await Promise.all([
             spawnTestServer({ prefix: "arbour-int-primary-" }),
             spawnTestServer({ prefix: "arbour-int-agent-" }),
         ]);
@@ -24,7 +24,11 @@ describe("Multi-host agent proxying integration", () => {
         // Initialize admin user on both primary and remote agent
         const primaryInit = await connectSocket(primary.baseUrl);
         clients.push(primaryInit);
-        const pSetup = await primaryInit.emitAck<BasicRes>("setup", "primaryadmin", "PrimaryPass123!");
+        const pSetup = await primaryInit.emitAck<BasicRes>(
+            "setup",
+            "primaryadmin",
+            "PrimaryPass123!",
+        );
         expect(pSetup.ok).toBe(true);
         primaryInit.close();
 
@@ -39,10 +43,7 @@ describe("Multi-host agent proxying integration", () => {
         for (const c of clients) {
             c.close();
         }
-        await Promise.all([
-            primary?.stop(),
-            agent?.stop(),
-        ]);
+        await Promise.all([primary?.stop(), agent?.stop()]);
     });
 
     test("registers remote agent, proxies stack CRUD to agent stacksDir, updates and removes agent", async () => {
@@ -59,7 +60,7 @@ describe("Multi-host agent proxying integration", () => {
         const onlinePromise = client.waitForEvent<{ endpoint: string; status: string }>(
             "agentStatus",
             (payload) => payload.endpoint === agent.host && payload.status === "online",
-            10_000
+            10_000,
         );
 
         const addRes = await client.emitAck<BasicRes>("addAgent", {
@@ -81,12 +82,14 @@ describe("Multi-host agent proxying integration", () => {
             "remote-stack",
             remoteYaml,
             "NODE=B\n",
-            true
+            true,
         );
         expect(saveRes.ok).toBe(true);
 
         // Verify file landed ONLY in agent's stacksDir, not primary's
-        expect(fs.existsSync(path.join(agent.stacksDir, "remote-stack", "compose.yaml"))).toBe(true);
+        expect(fs.existsSync(path.join(agent.stacksDir, "remote-stack", "compose.yaml"))).toBe(
+            true,
+        );
         expect(fs.existsSync(path.join(primary.stacksDir, "remote-stack"))).toBe(false);
 
         // Proxy getStack through primary to remote agent
@@ -96,12 +99,20 @@ describe("Multi-host agent proxying integration", () => {
         expect(getRes.stack?.composeYAML).toBe(remoteYaml);
 
         // Proxy deleteStack through primary to remote agent
-        const delRes = await client.emitAgentAck<BasicRes>(agent.host, "deleteStack", "remote-stack");
+        const delRes = await client.emitAgentAck<BasicRes>(
+            agent.host,
+            "deleteStack",
+            "remote-stack",
+        );
         expect(delRes.ok).toBe(true);
         expect(fs.existsSync(path.join(agent.stacksDir, "remote-stack"))).toBe(false);
 
         // Update agent display name
-        const updateRes = await client.emitAck<BasicRes>("updateAgent", agent.baseUrl, "Renamed Node B");
+        const updateRes = await client.emitAck<BasicRes>(
+            "updateAgent",
+            agent.baseUrl,
+            "Renamed Node B",
+        );
         expect(updateRes.ok).toBe(true);
 
         // Remove agent
@@ -109,7 +120,11 @@ describe("Multi-host agent proxying integration", () => {
         expect(removeRes.ok).toBe(true);
 
         // Proxying to an unknown/offline endpoint invokes the ack callback with ok:false instead of hanging
-        const offlineRes = await client.emitAgentAck<BasicRes>("nonexistent-host:9999", "getStack", "any");
+        const offlineRes = await client.emitAgentAck<BasicRes>(
+            "nonexistent-host:9999",
+            "getStack",
+            "any",
+        );
         expect(offlineRes.ok).toBe(false);
     });
 });

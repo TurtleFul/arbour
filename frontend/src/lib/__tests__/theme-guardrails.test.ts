@@ -30,7 +30,9 @@ describe("Theme design-system guardrails", () => {
             while ((match = classAttrRegex.exec(content)) !== null) {
                 const classes = match[1].split(/\s+/);
                 const hasBadgeOrBg = classes.some((c) => c === "badge" || c.startsWith("bg-"));
-                const hasRawTextOverride = classes.some((c) => c === "text-dark" || c === "text-white");
+                const hasRawTextOverride = classes.some(
+                    (c) => c === "text-dark" || c === "text-white",
+                );
                 if (hasBadgeOrBg && hasRawTextOverride) {
                     violations.push(`${path.relative(FRONTEND_SRC, file)}: class="${match[1]}"`);
                 }
@@ -81,7 +83,10 @@ describe("Theme design-system guardrails", () => {
                     if (body.includes("theme-ignore")) {
                         continue;
                     }
-                    const setsHeaderBg = /background(?:-color)?\s*:\s*var\(--arbour-bg-header(?:-active)?\)/.test(body);
+                    const setsHeaderBg =
+                        /background(?:-color)?\s*:\s*var\(--arbour-bg-header(?:-active)?\)/.test(
+                            body,
+                        );
                     const setsHeaderText = /color\s*:\s*var\(--arbour-text-on-header/.test(body);
                     if (setsHeaderBg && !setsHeaderText) {
                         violations.push(`${path.relative(FRONTEND_SRC, file)} (${selector})`);

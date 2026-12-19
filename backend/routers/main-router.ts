@@ -20,5 +20,4 @@ export class MainRouter extends Router {
 
         return router;
     }
-
 }

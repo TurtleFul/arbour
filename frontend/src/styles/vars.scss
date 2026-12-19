@@ -6,35 +6,35 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 // ─── Arbour — Forest Green (default) ──────────────────────────────────────────
 :root {
     // Everforest Dark (medium) — github.com/sainnhe/everforest
-    --arbour-primary: #a7c080;        // green
-    --arbour-secondary: #83c092;      // aqua
-    --arbour-info: #7fbbb3;           // blue
+    --arbour-primary: #a7c080; // green
+    --arbour-secondary: #83c092; // aqua
+    --arbour-info: #7fbbb3; // blue
     --arbour-success: #a7c080;
-    --arbour-danger: #e67e80;         // red
-    --arbour-warning: #dbbc7f;        // yellow
-    --arbour-maintenance: #d699b6;    // purple
-    --arbour-highlight: #83c092;      // aqua accent
-    --arbour-selection-bg: #425047;   // bg_green
+    --arbour-danger: #e67e80; // red
+    --arbour-warning: #dbbc7f; // yellow
+    --arbour-maintenance: #d699b6; // purple
+    --arbour-highlight: #83c092; // aqua accent
+    --arbour-selection-bg: #425047; // bg_green
     --arbour-selection-color: #d3c6aa;
 
-    --arbour-bg-body: #232a2e;        // bg_dim
-    --arbour-bg: #2d353b;             // bg0
+    --arbour-bg-body: #232a2e; // bg_dim
+    --arbour-bg: #2d353b; // bg0
     --arbour-bg-deep: #1e252a;
     --arbour-bg-input-group: #343f44; // bg1
     --arbour-bg-disabled: #2b3338;
-    --arbour-border: #3d484d;         // bg2
+    --arbour-border: #3d484d; // bg2
     --arbour-bg-header: #272e33;
     --arbour-bg-header-active: #3d484d;
 
-    --arbour-text: #d3c6aa;           // fg
+    --arbour-text: #d3c6aa; // fg
     --arbour-text-on-primary: #232a2e;
     --arbour-text-on-success: #232a2e;
     --arbour-text-on-info: #232a2e;
     --arbour-text-on-warning: #232a2e;
     --arbour-text-on-danger: #232a2e;
     --arbour-text-on-maintenance: #232a2e;
-    --arbour-text-muted: #96a49a;     // grey1 (AA contrast on bg0)
-    --arbour-text-subtle: #a8b5ac;    // grey2
+    --arbour-text-muted: #96a49a; // grey1 (AA contrast on bg0)
+    --arbour-text-subtle: #a8b5ac; // grey2
 
     --arbour-gradient: linear-gradient(135deg, #a7c080 0%, #83c092 100%);
     --arbour-gradient-active: linear-gradient(135deg, #83c092 0%, #a7c080 100%);
@@ -91,14 +91,14 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
 // ─── SunDown — Purple & Amber ──────────────────────────────────────────────────
 [data-theme="sundown"] {
-    --arbour-primary: #e0af68;        // warm amber — melds with purple
+    --arbour-primary: #e0af68; // warm amber — melds with purple
     --arbour-secondary: #9d7cd8;
-    --arbour-info: #bb9af7;            // softened purple (was harsh #9d4ef5)
+    --arbour-info: #bb9af7; // softened purple (was harsh #9d4ef5)
     --arbour-success: #9ece6a;
     --arbour-danger: #f7768e;
-    --arbour-warning: #f0a35e;         // distinct orange, no longer competing gold
+    --arbour-warning: #f0a35e; // distinct orange, no longer competing gold
     --arbour-maintenance: #7dcfff;
-    --arbour-highlight: #f3cd87;       // lighter gold, same hue as primary
+    --arbour-highlight: #f3cd87; // lighter gold, same hue as primary
     --arbour-selection-bg: #2c1850;
     --arbour-selection-color: #ede5ff;
 
@@ -132,13 +132,13 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 // ─── Retro — Beige Keyboard ───────────────────────────────────────────────────
 [data-theme="retro"] {
     // "Nineties" editor — warm cream paper, muted retro syntax accents
-    --arbour-primary: #177572;        // teal
+    --arbour-primary: #177572; // teal
     --arbour-secondary: #8a7f6e;
-    --arbour-info: #4a6d8c;           // dusty blue
-    --arbour-success: #58702e;        // olive
-    --arbour-danger: #b5403a;         // brick red
-    --arbour-warning: #c2773f;        // burnt orange
-    --arbour-maintenance: #8a5fa3;    // muted purple
+    --arbour-info: #4a6d8c; // dusty blue
+    --arbour-success: #58702e; // olive
+    --arbour-danger: #b5403a; // brick red
+    --arbour-warning: #c2773f; // burnt orange
+    --arbour-maintenance: #8a5fa3; // muted purple
     --arbour-highlight: #2fb0aa;
     --arbour-selection-bg: #d8cfb4;
     --arbour-selection-color: #2c2820;
@@ -147,12 +147,12 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
     --arbour-logo-3: #6e4a28;
 
     --arbour-bg-body: #ece4cd;
-    --arbour-bg: #f5efdb;             // cream paper
+    --arbour-bg: #f5efdb; // cream paper
     --arbour-bg-deep: #ded5ba;
     --arbour-bg-input-group: #e9e1c9;
     --arbour-bg-disabled: #dcd4bc;
     --arbour-border: #c4b99c;
-    --arbour-bg-header: #6f655a;       // brown title bar
+    --arbour-bg-header: #6f655a; // brown title bar
     --arbour-bg-header-active: #5d544a;
 
     --arbour-text: #4a4136;
@@ -166,7 +166,7 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
     --arbour-text-subtle: #5a5044;
 
     --arbour-dropdown-selected: #6f655a;
-    --arbour-text-on-header: #f5efdb;   // light text for the dark brown surfaces
+    --arbour-text-on-header: #f5efdb; // light text for the dark brown surfaces
     --arbour-text-on-header-muted: #b3a994;
     --arbour-header-link-hover: #ffffff;
 
@@ -228,19 +228,19 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
 
 // ─── Almost One Dark (Atom One Dark inspired) ─────────────────────────────────
 [data-theme="almost-one-dark"] {
-    --arbour-primary: #61afef;        // blue
-    --arbour-secondary: #c678dd;      // purple
-    --arbour-info: #56b6c2;           // cyan
-    --arbour-success: #98c379;        // green
-    --arbour-danger: #e06c75;         // red
-    --arbour-warning: #e5c07b;        // yellow
-    --arbour-maintenance: #c678dd;    // purple
-    --arbour-highlight: #82c7ff;      // light blue accent
+    --arbour-primary: #61afef; // blue
+    --arbour-secondary: #c678dd; // purple
+    --arbour-info: #56b6c2; // cyan
+    --arbour-success: #98c379; // green
+    --arbour-danger: #e06c75; // red
+    --arbour-warning: #e5c07b; // yellow
+    --arbour-maintenance: #c678dd; // purple
+    --arbour-highlight: #82c7ff; // light blue accent
     --arbour-selection-bg: #3e4451;
     --arbour-selection-color: #abb2bf;
 
-    --arbour-bg-body: #21252b;        // chrome (tab/status bar)
-    --arbour-bg: #282c34;             // editor surface
+    --arbour-bg-body: #21252b; // chrome (tab/status bar)
+    --arbour-bg: #282c34; // editor surface
     --arbour-bg-deep: #1c1f24;
     --arbour-bg-input-group: #2c313a;
     --arbour-bg-disabled: #2b2f37;
@@ -248,7 +248,7 @@ $easing-in-out: cubic-bezier(0.79, 0.14, 0.15, 0.86);
     --arbour-bg-header: #21252b;
     --arbour-bg-header-active: #333842;
 
-    --arbour-text: #abb2bf;           // fg
+    --arbour-text: #abb2bf; // fg
     --arbour-text-on-primary: #11151b;
     --arbour-text-on-success: #16240c;
     --arbour-text-on-info: #0c2226;

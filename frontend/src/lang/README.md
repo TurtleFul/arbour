@@ -13,9 +13,9 @@ If your language does not have a file yet:
 1. Copy `en.ts` to a new file named with the [BCP 47 language tag](https://en.wikipedia.org/wiki/IETF_language_tag) (e.g. `fi.ts` for Finnish).
 2. Translate all values.
 3. Add your language to the `languageList` in `frontend/src/i18n.ts`:
-   ```ts
-   "fi": "Suomi"
-   ```
+    ```ts
+    "fi": "Suomi"
+    ```
 4. Open a pull request.
 
 ## Notes

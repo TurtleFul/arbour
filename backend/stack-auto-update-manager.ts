@@ -1,4 +1,3 @@
-import { Cron } from "croner";
 import { log } from "./log";
 import { getDb } from "./db/index";
 import { stackAutoUpdate as stackAutoUpdateTable } from "./db/schema";
@@ -10,9 +9,21 @@ import { logServiceEvent } from "./service-event-logger";
 import type { EventTrigger, AutoUpdateMode } from "./db/schema";
 import { ValidationError } from "./util-server";
 
-export class StackAutoUpdateManager {
+/**
+ * Normalize a cron schedule to standard 5-field format (minute hour day month weekday).
+ * Pre-existing 6-field expressions (with a leading seconds field) have their seconds field
+ * dropped so they remain valid under `Bun.cron`.
+ */
+export function normalizeCronSchedule(schedule: string): string {
+    const parts = schedule.trim().split(/\s+/);
+    if (parts.length === 6) {
+        return parts.slice(1).join(" ");
+    }
+    return parts.join(" ");
+}
 
-    private cronJobs: Map<string, Cron> = new Map();
+export class StackAutoUpdateManager {
+    private cronJobs: Map<string, Bun.CronJob> = new Map();
     private server: ArbourServer;
 
     constructor(server: ArbourServer) {
@@ -24,7 +35,18 @@ export class StackAutoUpdateManager {
         const rows = db.select().from(stackAutoUpdateTable).all();
         for (const row of rows) {
             if (row.mode === "scheduled" && row.schedule) {
-                this.scheduleCron(row.stackName, row.schedule);
+                const normalized = normalizeCronSchedule(row.schedule);
+                if (normalized !== row.schedule) {
+                    db.update(stackAutoUpdateTable)
+                        .set({ schedule: normalized })
+                        .where(eq(stackAutoUpdateTable.stackName, row.stackName))
+                        .run();
+                    log.info(
+                        "autoUpdate",
+                        `Migrated cron schedule for stack '${row.stackName}': '${row.schedule}' -> '${normalized}'`,
+                    );
+                }
+                this.scheduleCron(row.stackName, normalized);
             }
         }
         log.info("autoUpdate", `Initialized ${rows.length} auto-update settings`);
@@ -32,7 +54,11 @@ export class StackAutoUpdateManager {
 
     async getSettings(stackName: string): Promise<StackAutoUpdateSettings> {
         const db = getDb();
-        const row = db.select().from(stackAutoUpdateTable).where(eq(stackAutoUpdateTable.stackName, stackName)).get();
+        const row = db
+            .select()
+            .from(stackAutoUpdateTable)
+            .where(eq(stackAutoUpdateTable.stackName, stackName))
+            .get();
         return {
             mode: (row?.mode ?? "disabled") as AutoUpdateMode,
             schedule: row?.schedule ?? null,
@@ -40,38 +66,39 @@ export class StackAutoUpdateManager {
     }
 
     async setSettings(stackName: string, settings: StackAutoUpdateSettings): Promise<void> {
-        const validModes: AutoUpdateMode[] = [ "disabled", "immediate", "scheduled" ];
+        const validModes: AutoUpdateMode[] = ["disabled", "immediate", "scheduled"];
         if (!validModes.includes(settings.mode)) {
             throw new ValidationError(`Invalid auto-update mode: ${String(settings.mode)}`);
         }
+        let scheduleToSave: string | null = settings.schedule ?? null;
         if (settings.mode === "scheduled") {
             if (!settings.schedule || !settings.schedule.trim()) {
                 throw new ValidationError("Cron schedule is required for scheduled mode");
             }
+            const normalized = normalizeCronSchedule(settings.schedule);
             try {
-                const probe = new Cron(settings.schedule, { paused: true });
-                probe.stop();
+                Bun.cron.parse(normalized);
             } catch (e) {
-                throw new ValidationError(`Invalid cron schedule: ${e instanceof Error ? e.message : String(e)}`);
+                throw new ValidationError(
+                    `Invalid cron schedule: ${e instanceof Error ? e.message : String(e)}`,
+                );
             }
+            scheduleToSave = normalized;
         }
 
         const db = getDb();
         db.insert(stackAutoUpdateTable)
-            .values({ stackName,
-                mode: settings.mode,
-                schedule: settings.schedule ?? null })
+            .values({ stackName, mode: settings.mode, schedule: scheduleToSave })
             .onConflictDoUpdate({
                 target: stackAutoUpdateTable.stackName,
-                set: { mode: settings.mode,
-                    schedule: settings.schedule ?? null },
+                set: { mode: settings.mode, schedule: scheduleToSave },
             })
             .run();
 
         this.unscheduleCron(stackName);
 
-        if (settings.mode === "scheduled" && settings.schedule) {
-            this.scheduleCron(stackName, settings.schedule);
+        if (settings.mode === "scheduled" && scheduleToSave) {
+            this.scheduleCron(stackName, scheduleToSave);
         }
 
         if (settings.mode === "immediate") {
@@ -105,13 +132,16 @@ export class StackAutoUpdateManager {
 
     protected scheduleCron(stackName: string, schedule: string) {
         try {
-            const job = new Cron(schedule, { protect: true }, async () => {
+            const job = Bun.cron(schedule, async () => {
                 await this.runScheduledUpdate(stackName, "scheduled");
             });
             this.cronJobs.set(stackName, job);
             log.info("autoUpdate", `Scheduled cron for stack '${stackName}': ${schedule}`);
         } catch (e) {
-            log.error("autoUpdate", `Invalid cron schedule for stack '${stackName}': ${schedule} — ${e}`);
+            log.error(
+                "autoUpdate",
+                `Invalid cron schedule for stack '${stackName}': ${schedule} — ${e}`,
+            );
         }
     }
 
@@ -141,7 +171,10 @@ export class StackAutoUpdateManager {
             return;
         }
 
-        log.info("autoUpdate", `Stack '${stack.name}': ${services.length} service(s) have image updates`);
+        log.info(
+            "autoUpdate",
+            `Stack '${stack.name}': ${services.length} service(s) have image updates`,
+        );
 
         let anyUpdated = false;
         for (const serviceData of services) {

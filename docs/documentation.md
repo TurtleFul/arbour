@@ -4,14 +4,14 @@ Keep the user manual in version-controlled Markdown under `docs/`. It renders on
 
 ## Give each answer one home
 
-| Reader's question | Where to put the answer |
-| --- | --- |
-| What is Arbour and how do I try it? | [README](../README.md): one working quick start and links, not a settings catalog. |
-| Where do I start? | [Documentation index](README.md): link by task, not by component name. |
-| What do I need to install or change on the host? | [Setup](setup.md): prerequisites, paths, permissions, networking, persistence and upgrades. |
-| How do I accomplish a task? | Extend the relevant guide, such as [stacks](stacks.md). Create a page only for a distinct workflow with its own prerequisites or risks, such as [import](import.md). |
-| Which operations and fields exist? | Link to the authoritative reference, such as the running server's OpenAPI schema, rather than transcribing it. |
-| What changed in a release? | [Changelog](../CHANGELOG.md). Keep the current procedure in the guide. |
+| Reader's question                                | Where to put the answer                                                                                                                                              |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is Arbour and how do I try it?              | [README](../README.md): one working quick start and links, not a settings catalog.                                                                                   |
+| Where do I start?                                | [Documentation index](README.md): link by task, not by component name.                                                                                               |
+| What do I need to install or change on the host? | [Setup](setup.md): prerequisites, paths, permissions, networking, persistence and upgrades.                                                                          |
+| How do I accomplish a task?                      | Extend the relevant guide, such as [stacks](stacks.md). Create a page only for a distinct workflow with its own prerequisites or risks, such as [import](import.md). |
+| Which operations and fields exist?               | Link to the authoritative reference, such as the running server's OpenAPI schema, rather than transcribing it.                                                       |
+| What changed in a release?                       | [Changelog](../CHANGELOG.md). Keep the current procedure in the guide.                                                                                               |
 
 ## Write for someone doing the work
 

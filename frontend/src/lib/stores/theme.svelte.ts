@@ -1,14 +1,24 @@
-export const COLOR_THEMES = [ "arbour", "dockge", "sundown", "almost-one-dark", "unicorn", "retro" ] as const;
-export type ColorTheme = typeof COLOR_THEMES[number];
+export const COLOR_THEMES = [
+    "arbour",
+    "dockge",
+    "sundown",
+    "almost-one-dark",
+    "unicorn",
+    "retro",
+] as const;
+export type ColorTheme = (typeof COLOR_THEMES)[number];
 
 class ThemeStore {
     colorTheme = $state<ColorTheme>(
         ((): ColorTheme => {
-            const stored = typeof localStorage !== "undefined" ? localStorage.colorTheme as string | undefined : undefined;
+            const stored =
+                typeof localStorage !== "undefined"
+                    ? (localStorage.colorTheme as string | undefined)
+                    : undefined;
             return stored && (COLOR_THEMES as readonly string[]).includes(stored)
                 ? (stored as ColorTheme)
                 : "arbour";
-        })()
+        })(),
     );
 
     isDark = $derived(this.colorTheme !== "unicorn" && this.colorTheme !== "retro");

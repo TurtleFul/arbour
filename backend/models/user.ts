@@ -33,10 +33,7 @@ export class User {
 
     static async resetPassword(userID: number, newPassword: string): Promise<string> {
         const hashed = await generatePasswordHash(newPassword);
-        getDb().update(userTable)
-            .set({ password: hashed })
-            .where(eq(userTable.id, userID))
-            .run();
+        getDb().update(userTable).set({ password: hashed }).where(eq(userTable.id, userID)).run();
         return hashed;
     }
 
@@ -45,12 +42,16 @@ export class User {
     }
 
     static createJWT(user: User, jwtSecret: string): string {
-        return jwt.sign({
-            username: user.username,
-            h: shake256(user.password, SHAKE256_LENGTH),
-        }, jwtSecret, {
-            algorithm: "HS256",
-            expiresIn: "30d",
-        });
+        return jwt.sign(
+            {
+                username: user.username,
+                h: shake256(user.password, SHAKE256_LENGTH),
+            },
+            jwtSecret,
+            {
+                algorithm: "HS256",
+                expiresIn: "30d",
+            },
+        );
     }
 }

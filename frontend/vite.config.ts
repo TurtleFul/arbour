@@ -13,31 +13,20 @@ export default defineConfig({
     server: {
         port: 5173,
         proxy: {
-            "/api": { target: "http://localhost:5001",
-                xfwd: true },
-            "/mcp": { target: "http://localhost:5001",
-                xfwd: true },
-            "/.well-known": { target: "http://localhost:5001",
-                xfwd: true },
-            "/oauth/register": { target: "http://localhost:5001",
-                xfwd: true },
-            "/oauth/authorize": { target: "http://localhost:5001",
-                xfwd: true },
-            "/oauth/consent-info": { target: "http://localhost:5001",
-                xfwd: true },
-            "/oauth/token": { target: "http://localhost:5001",
-                xfwd: true },
-            "/oauth/revoke": { target: "http://localhost:5001",
-                xfwd: true },
+            "/api": { target: "http://localhost:5001", xfwd: true },
+            "/mcp": { target: "http://localhost:5001", xfwd: true },
+            "/.well-known": { target: "http://localhost:5001", xfwd: true },
+            "/oauth/register": { target: "http://localhost:5001", xfwd: true },
+            "/oauth/authorize": { target: "http://localhost:5001", xfwd: true },
+            "/oauth/consent-info": { target: "http://localhost:5001", xfwd: true },
+            "/oauth/token": { target: "http://localhost:5001", xfwd: true },
+            "/oauth/revoke": { target: "http://localhost:5001", xfwd: true },
         },
         fs: {
             // SvelteKit hardcodes path.resolve('src') in its allow list, but this
             // project keeps source under frontend/src/ — so lang/ and other dirs
             // outside lib/ and routes/ are blocked without this explicit entry.
-            allow: [
-                path.resolve(frontendDir, "src"),
-                path.resolve(rootDir, "CHANGELOG.md"),
-            ],
+            allow: [path.resolve(frontendDir, "src"), path.resolve(rootDir, "CHANGELOG.md")],
         },
     },
     define: {
@@ -76,7 +65,7 @@ export default defineConfig({
                     server.ws.send({ type: "full-reload" });
                     return [];
                 }
-            }
+            },
         },
         viteCompression({
             algorithm: "gzip",

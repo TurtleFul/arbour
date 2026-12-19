@@ -9,13 +9,12 @@ type Step = {
 };
 
 const steps: Step[] = [
-    { name: "lint (fmt)",
-        cmd: [ "eslint", "**/*.{ts,svelte}", "--fix" ] },
-    { name: "typecheck",
-        cmd: [ "bun", "run", "typecheck" ] },
+    { name: "fmt", cmd: ["bun", "fmt", "--no-script"] },
+    { name: "lint", cmd: ["bun", "lint", "--no-script", "--fix"] },
+    { name: "typecheck", cmd: ["bun", "run", "typecheck"] },
     {
         name: "test",
-        cmd: [ "bun", "test" ],
+        cmd: ["bun", "test"],
         env: { ARBOUR_HIDE_LOG: "error_console,error_autoupdate" },
     },
 ];
@@ -37,15 +36,12 @@ for (const step of steps) {
     console.log(`\n${bold(`▶ ${step.name}`)} ${dim(step.cmd.join(" "))}`);
     const start = performance.now();
     const proc = Bun.spawn(step.cmd, {
-        stdio: [ "inherit", "inherit", "inherit" ],
-        env: { ...process.env,
-            ...step.env },
+        stdio: ["inherit", "inherit", "inherit"],
+        env: { ...process.env, ...step.env },
     });
     const exitCode = await proc.exited;
     const ms = Math.round(performance.now() - start);
-    results.push({ name: step.name,
-        ok: exitCode === 0,
-        ms });
+    results.push({ name: step.name, ok: exitCode === 0, ms });
 }
 
 const nameWidth = Math.max(...results.map((r) => r.name.length));
@@ -60,6 +56,8 @@ for (const r of results) {
 }
 console.log(bold("─".repeat(nameWidth + 18)));
 const total = fmtDuration(results.reduce((sum, r) => sum + r.ms, 0));
-console.log(`  ${allOk ? green(bold("ALL PASSED")) : red(bold("FAILED"))}  ${dim(`(${total} total)`)}\n`);
+console.log(
+    `  ${allOk ? green(bold("ALL PASSED")) : red(bold("FAILED"))}  ${dim(`(${total} total)`)}\n`,
+);
 
 process.exit(allOk ? 0 : 1);

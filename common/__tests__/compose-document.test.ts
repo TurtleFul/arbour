@@ -39,7 +39,9 @@ describe("ComposeDocument — parsing", () => {
     });
 
     test("throws when services is not an object", () => {
-        expect(() => new ComposeDocument("services:\n  - foo\n  - bar")).toThrow("Services must be an object");
+        expect(() => new ComposeDocument("services:\n  - foo\n  - bar")).toThrow(
+            "Services must be an object",
+        );
     });
 });
 
@@ -331,15 +333,18 @@ describe("ComposeDocument — toYAML()", () => {
 describe("ComposeDocument — toYAML() stability", () => {
     // Formatting styles that toYAML() is known to normalize
     const VARIANTS: Record<string, string> = {
-        "double-quoted scalars": "services:\n  app:\n    image: \"nginx:latest\"\n    ports:\n      - \"8080:80\"\n",
+        "double-quoted scalars":
+            'services:\n  app:\n    image: "nginx:latest"\n    ports:\n      - "8080:80"\n',
         "4-space indentation": "services:\n    app:\n        image: nginx\n",
         "missing trailing newline": "services:\n  app:\n    image: nginx",
-        "custom anchor names": "x-common: &common\n  restart: always\nservices:\n  app:\n    <<: *common\n    image: nginx\n",
-        "sequence dash at parent indent": "services:\n  app:\n    image: nginx\n    volumes:\n    - ./data:/data\n",
-        "comments": "# stack comment\nservices:\n  app:\n    image: nginx # inline\n",
+        "custom anchor names":
+            "x-common: &common\n  restart: always\nservices:\n  app:\n    <<: *common\n    image: nginx\n",
+        "sequence dash at parent indent":
+            "services:\n  app:\n    image: nginx\n    volumes:\n    - ./data:/data\n",
+        comments: "# stack comment\nservices:\n  app:\n    image: nginx # inline\n",
     };
 
-    for (const [ label, raw ] of Object.entries(VARIANTS)) {
+    for (const [label, raw] of Object.entries(VARIANTS)) {
         test(`serialization is a fixed point: ${label}`, () => {
             const once = new ComposeDocument(raw, "").toYAML();
             const twice = new ComposeDocument(once, "").toYAML();
@@ -347,7 +352,7 @@ describe("ComposeDocument — toYAML() stability", () => {
         });
     }
 
-    for (const [ label, raw ] of Object.entries(VARIANTS)) {
+    for (const [label, raw] of Object.entries(VARIANTS)) {
         test(`normalization preserves document meaning: ${label}`, () => {
             const original = new ComposeDocument(raw, "");
             const reparsed = new ComposeDocument(original.toYAML(), "");
@@ -356,7 +361,7 @@ describe("ComposeDocument — toYAML() stability", () => {
     }
 
     test("repeated parse/serialize cycles do not drift", () => {
-        let yaml = "services:\n  app:\n    image: \"nginx:latest\"\n";
+        let yaml = 'services:\n  app:\n    image: "nginx:latest"\n';
         const stable = new ComposeDocument(yaml, "").toYAML();
         for (let i = 0; i < 5; i++) {
             yaml = new ComposeDocument(yaml, "").toYAML();
@@ -476,8 +481,7 @@ describe("ComposeDocument — networks.replace() serialization", () => {
 
     test("getNetworks() splits internal and external (loadNetworkList input)", () => {
         const doc = new ComposeDocument(SIMPLE_COMPOSE);
-        doc.networks.replace({ internal: {},
-            ext: { external: true } });
+        doc.networks.replace({ internal: {}, ext: { external: true } });
         const nets = doc.networks.getNetworks();
         expect(nets.internal.external).toBe(false);
         expect(nets.ext.external).toBe(true);
@@ -486,11 +490,9 @@ describe("ComposeDocument — networks.replace() serialization", () => {
     test("commit-shaped object (internal rows + external map) serializes fully", () => {
         // mirrors NetworkInput.commit(): { ...internalRows, ...externalList }
         const doc = new ComposeDocument(SIMPLE_COMPOSE);
-        const internalRows = { app: {},
-            db: {} };
+        const internalRows = { app: {}, db: {} };
         const externalList = { proxy: { external: true } };
-        doc.networks.replace({ ...internalRows,
-            ...externalList });
+        doc.networks.replace({ ...internalRows, ...externalList });
 
         const reparsed = new ComposeDocument(doc.toYAML());
         expect(reparsed.networks.names).toContain("app");
@@ -508,16 +510,17 @@ describe("ComposeDocument — networks.replace() serialization", () => {
 
 describe("ComposeDocument — comment preservation on edit", () => {
     test("editing one service preserves comments on services block and sibling services", () => {
-        const yamlWithComments = [
-            "# stack comment",
-            "services:",
-            "  # web service comment",
-            "  web:",
-            "    image: nginx:latest",
-            "  # db service comment",
-            "  db:",
-            "    image: postgres:16",
-        ].join("\n") + "\n";
+        const yamlWithComments =
+            [
+                "# stack comment",
+                "services:",
+                "  # web service comment",
+                "  web:",
+                "    image: nginx:latest",
+                "  # db service comment",
+                "  db:",
+                "    image: postgres:16",
+            ].join("\n") + "\n";
 
         const doc = new ComposeDocument(yamlWithComments);
         doc.services.getService("web").image = "nginx:alpine";
@@ -542,7 +545,8 @@ describe("ComposeDocument — falsy labels", () => {
     });
 
     test("map-style labels return false instead of defaultVal", () => {
-        const yaml = "services:\n  web:\n    image: nginx\n    labels:\n      arbour.imageupdates.check: false\n";
+        const yaml =
+            "services:\n  web:\n    image: nginx\n    labels:\n      arbour.imageupdates.check: false\n";
         const doc = new ComposeDocument(yaml);
         const labels = doc.services.getService("web").labels;
         expect(labels.get("arbour.imageupdates.check", true)).toBe(false);
@@ -551,7 +555,7 @@ describe("ComposeDocument — falsy labels", () => {
 
 describe("ComposeDocument — envsubstData sync on mutation", () => {
     test("mutating image and ports updates getters when composeENV is non-empty", () => {
-        const yaml = "services:\n  web:\n    image: nginx:${TAG}\n    ports:\n      - \"80:80\"\n";
+        const yaml = 'services:\n  web:\n    image: nginx:${TAG}\n    ports:\n      - "80:80"\n';
         const doc = new ComposeDocument(yaml, "TAG=1.25");
         const svc = doc.services.getService("web");
         expect(svc.image).toBe("nginx:1.25");
@@ -560,18 +564,19 @@ describe("ComposeDocument — envsubstData sync on mutation", () => {
         svc.ports.add("443:443");
 
         expect(svc.image).toBe("redis:7");
-        expect(svc.ports.values).toEqual([ "80:80", "443:443" ]);
+        expect(svc.ports.values).toEqual(["80:80", "443:443"]);
     });
 
     test("substitutes variables inside sequences of maps (long-syntax ports)", () => {
-        const yaml = [
-            "services:",
-            "  web:",
-            "    image: nginx",
-            "    ports:",
-            "      - target: 80",
-            "        published: \"${WEB_PORT}\"",
-        ].join("\n") + "\n";
+        const yaml =
+            [
+                "services:",
+                "  web:",
+                "    image: nginx",
+                "    ports:",
+                "      - target: 80",
+                '        published: "${WEB_PORT}"',
+            ].join("\n") + "\n";
         const doc = new ComposeDocument(yaml, "WEB_PORT=8080");
         const ports = doc.services.getService("web").ports.values;
         expect(ports[0].published).toBe("8080");
@@ -584,21 +589,27 @@ describe("ComposeDocument — envsubstData sync on mutation", () => {
 
 describe("ComposeService — imageName and imageTag edge cases", () => {
     test("handles registry with port and tag", () => {
-        const doc = new ComposeDocument("services:\n  web:\n    image: localhost:5000/myorg/myapp:1.2.3\n");
+        const doc = new ComposeDocument(
+            "services:\n  web:\n    image: localhost:5000/myorg/myapp:1.2.3\n",
+        );
         const svc = doc.services.getService("web");
         expect(svc.imageName).toBe("localhost:5000/myorg/myapp");
         expect(svc.imageTag).toBe("1.2.3");
     });
 
     test("handles registry with port and no tag", () => {
-        const doc = new ComposeDocument("services:\n  web:\n    image: registry.example.com:5000/myapp\n");
+        const doc = new ComposeDocument(
+            "services:\n  web:\n    image: registry.example.com:5000/myapp\n",
+        );
         const svc = doc.services.getService("web");
         expect(svc.imageName).toBe("registry.example.com:5000/myapp");
         expect(svc.imageTag).toBe("latest");
     });
 
     test("handles digest-pinned images", () => {
-        const doc = new ComposeDocument("services:\n  web:\n    image: nginx:1.25@sha256:abcdef012345\n");
+        const doc = new ComposeDocument(
+            "services:\n  web:\n    image: nginx:1.25@sha256:abcdef012345\n",
+        );
         const svc = doc.services.getService("web");
         expect(svc.imageName).toBe("nginx");
         expect(svc.imageTag).toBe("1.25");

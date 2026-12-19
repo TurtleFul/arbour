@@ -53,22 +53,24 @@ export class StackService {
         if (isLocalHost(host)) {
             const list = await Stack.getStackList(this.server, true);
             const result: SimpleStackData[] = [];
-            for (const [ , stack ] of list) {
+            for (const [, stack] of list) {
                 result.push(stack.getSimpleData(""));
             }
             return result;
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; stackList?: Record<string, SimpleStackData> }>(
-            host,
-            "getStackList",
-            [],
-            30_000
-        );
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            stackList?: Record<string, SimpleStackData>;
+        }>(host, "getStackList", [], 30_000);
         return Object.values(res.stackList ?? {});
     }
 
-    async getStack(host: string, stackName: string, options: { includeEnv: boolean }): Promise<StackDetailResponse> {
+    async getStack(
+        host: string,
+        stackName: string,
+        options: { includeEnv: boolean },
+    ): Promise<StackDetailResponse> {
         let data: StackData;
         if (isLocalHost(host)) {
             const stack = await Stack.getStack(this.server, stackName);
@@ -77,8 +79,8 @@ export class StackService {
             const res = await this.server.hostPool.callHost<{ ok: boolean; stack: StackData }>(
                 host,
                 "getStack",
-                [ stackName ],
-                30_000
+                [stackName],
+                30_000,
             );
             data = res.stack;
         }
@@ -98,7 +100,10 @@ export class StackService {
         };
     }
 
-    async saveStack(host: string, input: SaveStackInput): Promise<{ stack: StackDetailResponse; deployed: boolean; execResult?: HeadlessExecResult }> {
+    async saveStack(
+        host: string,
+        input: SaveStackInput,
+    ): Promise<{ stack: StackDetailResponse; deployed: boolean; execResult?: HeadlessExecResult }> {
         const trigger = input.trigger ?? "api";
 
         if (typeof input.name !== "string" || input.name.trim() === "") {
@@ -111,7 +116,9 @@ export class StackService {
         const hasExplicitEnv = typeof input.composeENV === "string";
         const composeENV: string | undefined = hasExplicitEnv
             ? input.composeENV
-            : (input.isAdd ? "" : undefined);
+            : input.isAdd
+              ? ""
+              : undefined;
 
         if (isLocalHost(host)) {
             const stack = new Stack(this.server, input.name, input.composeYAML, composeENV);
@@ -128,7 +135,10 @@ export class StackService {
                         try {
                             await stack.deleteHeadless({ forceCleanup: true });
                         } catch (cleanupError) {
-                            log.error("stack-service", `Rollback of '${stack.name}' failed: ${cleanupError}`);
+                            log.error(
+                                "stack-service",
+                                `Rollback of '${stack.name}' failed: ${cleanupError}`,
+                            );
                         }
                         this.server.sendStackList();
                     },
@@ -140,8 +150,7 @@ export class StackService {
             const refreshed = await Stack.getStack(this.server, stack.name, false);
             const data = await refreshed.getData("");
             return {
-                stack: { ...data,
-                    envRedacted: false },
+                stack: { ...data, envRedacted: false },
                 deployed: Boolean(input.deploy),
                 execResult,
             };
@@ -157,8 +166,8 @@ export class StackService {
         await this.server.hostPool.callHost(
             host,
             eventName,
-            [ input.name, input.composeYAML, remoteEnv, input.isAdd ],
-            180_000
+            [input.name, input.composeYAML, remoteEnv, input.isAdd],
+            180_000,
         );
         const detail = await this.getStack(host, input.name, { includeEnv: false });
         return {
@@ -167,7 +176,10 @@ export class StackService {
         };
     }
 
-    async deleteStack(host: string, stackName: string): Promise<{ execResult?: HeadlessExecResult }> {
+    async deleteStack(
+        host: string,
+        stackName: string,
+    ): Promise<{ execResult?: HeadlessExecResult }> {
         if (typeof stackName !== "string" || stackName.trim() === "") {
             throw new ValidationError("Stack name must be a non-empty string");
         }
@@ -186,11 +198,16 @@ export class StackService {
             return { execResult };
         }
 
-        await this.server.hostPool.callHost(host, "deleteStack", [ stackName ], 120_000);
+        await this.server.hostPool.callHost(host, "deleteStack", [stackName], 120_000);
         return {};
     }
 
-    async runStackAction(host: string, stackName: string, action: StackAction, options: StackActionOptions = {}): Promise<{ execResult?: HeadlessExecResult }> {
+    async runStackAction(
+        host: string,
+        stackName: string,
+        action: StackAction,
+        options: StackActionOptions = {},
+    ): Promise<{ execResult?: HeadlessExecResult }> {
         const trigger = options.trigger ?? "api";
 
         if (isLocalHost(host)) {
@@ -215,7 +232,7 @@ export class StackService {
                 case "update":
                     execResult = await stack.updateHeadless(
                         Boolean(options.pruneAfterUpdate),
-                        Boolean(options.pruneAllAfterUpdate)
+                        Boolean(options.pruneAllAfterUpdate),
                     );
                     break;
                 default:
@@ -233,29 +250,33 @@ export class StackService {
                 await this.server.hostPool.callHost(
                     host,
                     "deployStack",
-                    [ stackName, existing.composeYAML, existing.composeENV ?? "", false ],
-                    180_000
+                    [stackName, existing.composeYAML, existing.composeENV ?? "", false],
+                    180_000,
                 );
                 break;
             }
             case "start":
-                await this.server.hostPool.callHost(host, "startStack", [ stackName ], 120_000);
+                await this.server.hostPool.callHost(host, "startStack", [stackName], 120_000);
                 break;
             case "stop":
-                await this.server.hostPool.callHost(host, "stopStack", [ stackName ], 120_000);
+                await this.server.hostPool.callHost(host, "stopStack", [stackName], 120_000);
                 break;
             case "restart":
-                await this.server.hostPool.callHost(host, "restartStack", [ stackName ], 120_000);
+                await this.server.hostPool.callHost(host, "restartStack", [stackName], 120_000);
                 break;
             case "down":
-                await this.server.hostPool.callHost(host, "downStack", [ stackName ], 120_000);
+                await this.server.hostPool.callHost(host, "downStack", [stackName], 120_000);
                 break;
             case "update":
                 await this.server.hostPool.callHost(
                     host,
                     "updateStack",
-                    [ stackName, Boolean(options.pruneAfterUpdate), Boolean(options.pruneAllAfterUpdate) ],
-                    300_000
+                    [
+                        stackName,
+                        Boolean(options.pruneAfterUpdate),
+                        Boolean(options.pruneAllAfterUpdate),
+                    ],
+                    300_000,
                 );
                 break;
             default:
@@ -269,7 +290,7 @@ export class StackService {
         stackName: string,
         serviceName: string,
         action: ServiceAction,
-        options: StackActionOptions = {}
+        options: StackActionOptions = {},
     ): Promise<{ execResult?: HeadlessExecResult }> {
         const trigger = options.trigger ?? "api";
         assertSafeDockerArg(serviceName, "service");
@@ -294,7 +315,7 @@ export class StackService {
                     execResult = await stack.updateServiceHeadless(
                         serviceName,
                         Boolean(options.pruneAfterUpdate),
-                        Boolean(options.pruneAllAfterUpdate)
+                        Boolean(options.pruneAllAfterUpdate),
                     );
                     break;
                 default:
@@ -308,23 +329,48 @@ export class StackService {
         // Remote host
         switch (action) {
             case "start":
-                await this.server.hostPool.callHost(host, "startService", [ stackName, serviceName ], 120_000);
+                await this.server.hostPool.callHost(
+                    host,
+                    "startService",
+                    [stackName, serviceName],
+                    120_000,
+                );
                 break;
             case "stop":
-                await this.server.hostPool.callHost(host, "stopService", [ stackName, serviceName ], 120_000);
+                await this.server.hostPool.callHost(
+                    host,
+                    "stopService",
+                    [stackName, serviceName],
+                    120_000,
+                );
                 break;
             case "restart":
-                await this.server.hostPool.callHost(host, "restartService", [ stackName, serviceName ], 120_000);
+                await this.server.hostPool.callHost(
+                    host,
+                    "restartService",
+                    [stackName, serviceName],
+                    120_000,
+                );
                 break;
             case "recreate":
-                await this.server.hostPool.callHost(host, "recreateService", [ stackName, serviceName ], 180_000);
+                await this.server.hostPool.callHost(
+                    host,
+                    "recreateService",
+                    [stackName, serviceName],
+                    180_000,
+                );
                 break;
             case "update":
                 await this.server.hostPool.callHost(
                     host,
                     "updateService",
-                    [ stackName, serviceName, Boolean(options.pruneAfterUpdate), Boolean(options.pruneAllAfterUpdate) ],
-                    300_000
+                    [
+                        stackName,
+                        serviceName,
+                        Boolean(options.pruneAfterUpdate),
+                        Boolean(options.pruneAllAfterUpdate),
+                    ],
+                    300_000,
                 );
                 break;
             default:
@@ -333,35 +379,40 @@ export class StackService {
         return {};
     }
 
-    async getStackLogs(host: string, stackName: string, options?: { service?: string; tail?: number; since?: string }): Promise<StackLogsResult> {
+    async getStackLogs(
+        host: string,
+        stackName: string,
+        options?: { service?: string; tail?: number; since?: string },
+    ): Promise<StackLogsResult> {
         if (isLocalHost(host)) {
             const stack = await Stack.getStack(this.server, stackName);
             return await stack.getLogs(options);
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; logs: string; truncated: boolean }>(
-            host,
-            "getStackLogs",
-            [ stackName, options ?? {} ],
-            30_000
-        );
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            logs: string;
+            truncated: boolean;
+        }>(host, "getStackLogs", [stackName, options ?? {}], 30_000);
         return {
             logs: res.logs ?? "",
             truncated: Boolean(res.truncated),
         };
     }
 
-    async getStackEvents(host: string, stackName: string, serviceName = ""): Promise<ServiceEventEntry[]> {
+    async getStackEvents(
+        host: string,
+        stackName: string,
+        serviceName = "",
+    ): Promise<ServiceEventEntry[]> {
         if (isLocalHost(host)) {
             return getServiceEvents(stackName, serviceName);
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; events?: ServiceEventEntry[] }>(
-            host,
-            "getServiceEventLog",
-            [ stackName, serviceName ],
-            15_000
-        );
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            events?: ServiceEventEntry[];
+        }>(host, "getServiceEventLog", [stackName, serviceName], 15_000);
         return res.events ?? [];
     }
 
@@ -372,12 +423,10 @@ export class StackService {
             return Object.fromEntries(statsMap);
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; serviceStats?: Record<string, StatsData> }>(
-            host,
-            "updateServiceStats",
-            [ stackName ],
-            30_000
-        );
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            serviceStats?: Record<string, StatsData>;
+        }>(host, "updateServiceStats", [stackName], 30_000);
         return res.serviceStats ?? {};
     }
 
@@ -385,20 +434,21 @@ export class StackService {
         assertSafeDockerArg(containerName, "containerName");
 
         if (isLocalHost(host)) {
-            const res = await exec("docker", [ "inspect", containerName ], { timeoutMs: 15_000 });
+            const res = await exec("docker", ["inspect", containerName], { timeoutMs: 15_000 });
             if (res.exitCode !== 0) {
-                throw new Error(`Failed to inspect container '${containerName}': ${(res.stderr || res.stdout).trim()}`);
+                throw new Error(
+                    `Failed to inspect container '${containerName}': ${(res.stderr || res.stdout).trim()}`,
+                );
             }
             const parsed = JSON.parse(res.stdout);
             return Array.isArray(parsed) ? parsed[0] : parsed;
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; inspectData?: unknown; data?: unknown }>(
-            host,
-            "containerInspect",
-            [ containerName ],
-            15_000
-        );
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            inspectData?: unknown;
+            data?: unknown;
+        }>(host, "containerInspect", [containerName], 15_000);
         const raw = res.inspectData ?? res.data;
         if (typeof raw === "string") {
             if (raw.trim() === "") {
@@ -414,22 +464,26 @@ export class StackService {
         return Array.isArray(raw) ? (raw[0] ?? null) : (raw ?? null);
     }
 
-    async getAutoUpdate(host: string, stackName: string): Promise<{ mode: AutoUpdateMode; schedule: string | null }> {
+    async getAutoUpdate(
+        host: string,
+        stackName: string,
+    ): Promise<{ mode: AutoUpdateMode; schedule: string | null }> {
         if (isLocalHost(host)) {
             return await this.server.autoUpdateManager.getSettings(stackName);
         }
 
-        const res = await this.server.hostPool.callHost<{ ok: boolean; settings?: { mode: AutoUpdateMode; schedule: string | null } }>(
-            host,
-            "getStackAutoUpdate",
-            [ stackName ],
-            15_000
-        );
-        return res.settings ?? { mode: "disabled",
-            schedule: null };
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            settings?: { mode: AutoUpdateMode; schedule: string | null };
+        }>(host, "getStackAutoUpdate", [stackName], 15_000);
+        return res.settings ?? { mode: "disabled", schedule: null };
     }
 
-    async setAutoUpdate(host: string, stackName: string, settings: { mode: AutoUpdateMode; schedule?: string | null }): Promise<void> {
+    async setAutoUpdate(
+        host: string,
+        stackName: string,
+        settings: { mode: AutoUpdateMode; schedule?: string | null },
+    ): Promise<void> {
         if (isLocalHost(host)) {
             await this.server.autoUpdateManager.setSettings(stackName, {
                 mode: settings.mode,
@@ -441,9 +495,8 @@ export class StackService {
         await this.server.hostPool.callHost(
             host,
             "setStackAutoUpdate",
-            [ stackName, { mode: settings.mode,
-                schedule: settings.schedule ?? null }],
-            15_000
+            [stackName, { mode: settings.mode, schedule: settings.schedule ?? null }],
+            15_000,
         );
     }
 }

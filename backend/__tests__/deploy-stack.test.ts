@@ -69,13 +69,14 @@ describe("deployStackWithRollback", () => {
         const run = deployStackWithRollback({
             isAdd: true,
             deploy: async () => {
-                order.push("deploy"); throw new Error("fail");
+                order.push("deploy");
+                throw new Error("fail");
             },
             rollback: async () => {
                 order.push("rollback");
             },
         });
         await expect(run).rejects.toThrow("fail");
-        expect(order).toEqual([ "deploy", "rollback" ]);
+        expect(order).toEqual(["deploy", "rollback"]);
     });
 });

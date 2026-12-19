@@ -7,12 +7,12 @@ This example prints a message every 30 seconds. It opens no ports and creates no
 1. After [setup](setup.md), select **Compose** (`/compose`). Choose the intended host if you have more than one.
 2. Name the stack `hello-arbour` and replace the example YAML with:
 
-   ```yaml
-   services:
-     worker:
-       image: busybox:stable
-       command: ["sh", "-c", "while true; do echo hello-arbour; sleep 30; done"]
-   ```
+    ```yaml
+    services:
+        worker:
+            image: busybox:stable
+            command: ["sh", "-c", "while true; do echo hello-arbour; sleep 30; done"]
+    ```
 
 3. Select **Deploy**. Wait for the stack page to show **Stop** and look for `hello-arbour` in **Log**. With the default setup, the file is now `/opt/stacks/hello-arbour/compose.yaml`.
 4. Select **Edit**, change the message after `echo` and select **Deploy** again. Check for the new message. **Save** alone writes the files without applying the changes to running containers.
@@ -23,14 +23,14 @@ To clean up this example, check the stack name is `hello-arbour`, then choose **
 
 Use the stack toolbar for the whole project. To restart just one service, use **Restart** on its service card instead.
 
-| Action | Effect |
-| --- | --- |
-| **Stop** | Stops containers but keeps them and the project files. |
-| **Start** | Runs `docker compose up -d --remove-orphans`. It can apply saved changes and remove containers for services no longer defined. |
-| **Restart** | Restarts existing containers. It does not apply new environment variables or other Compose edits. |
-| **Update** | Pulls service images and redeploys the stack if it is running. |
-| **More actions → Stop & Inactive** | Runs `docker compose down`, removing project containers and non-external project networks while keeping the stack folder. |
-| **More actions → Delete** | Runs `docker compose down --remove-orphans`, then removes the entire managed stack folder on success. |
+| Action                             | Effect                                                                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Stop**                           | Stops containers but keeps them and the project files.                                                                         |
+| **Start**                          | Runs `docker compose up -d --remove-orphans`. It can apply saved changes and remove containers for services no longer defined. |
+| **Restart**                        | Restarts existing containers. It does not apply new environment variables or other Compose edits.                              |
+| **Update**                         | Pulls service images and redeploys the stack if it is running.                                                                 |
+| **More actions → Stop & Inactive** | Runs `docker compose down`, removing project containers and non-external project networks while keeping the stack folder.      |
+| **More actions → Delete**          | Runs `docker compose down --remove-orphans`, then removes the entire managed stack folder on success.                          |
 
 **Back up before deleting.** Delete removes `.env` and any application data stored inside the stack folder, not just YAML. It does not pass `--volumes` to Compose. Use **Stop & Inactive** if you want to keep the files.
 

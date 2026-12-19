@@ -36,24 +36,30 @@ function createMockServer(): ArbourServer {
         packageJSON: { version: "0.7.0" },
         stackService: {
             listHosts: () => [
-                { id: "local",
+                {
+                    id: "local",
                     endpoint: "",
                     name: "Local",
                     url: "",
                     isLocal: true,
-                    status: "online" },
-                { id: "10.0.0.2:5001",
+                    status: "online",
+                },
+                {
+                    id: "10.0.0.2:5001",
                     endpoint: "10.0.0.2:5001",
                     name: "Homelab Node",
                     url: "http://10.0.0.2:5001",
                     isLocal: false,
-                    status: "online" },
+                    status: "online",
+                },
             ],
             listStacks: async (host: string) => [
-                { name: host === "local" ? "nginx" : "caddy",
+                {
+                    name: host === "local" ? "nginx" : "caddy",
                     status: 3,
                     endpoint: host === "local" ? "" : host,
-                    isManagedByArbour: true },
+                    isManagedByArbour: true,
+                },
             ],
             getStack: async (_host: string, name: string, opts: { includeEnv: boolean }) => ({
                 name,
@@ -61,17 +67,18 @@ function createMockServer(): ArbourServer {
                 ...(opts.includeEnv ? { composeENV: "SECRET=123" } : {}),
                 envRedacted: !opts.includeEnv,
             }),
-            runStackAction: async (_host: string, _name: string, _action: string, opts: { trigger?: string }) => {
+            runStackAction: async (
+                _host: string,
+                _name: string,
+                _action: string,
+                opts: { trigger?: string },
+            ) => {
                 lastTrigger = opts.trigger;
-                return { execResult: { exitCode: 0,
-                    stdout: "ok",
-                    stderr: "",
-                    durationMs: 12 } };
+                return { execResult: { exitCode: 0, stdout: "ok", stderr: "", durationMs: 12 } };
             },
-            deleteStack: async () => ({ execResult: { exitCode: 0,
-                stdout: "deleted",
-                stderr: "",
-                durationMs: 10 } }),
+            deleteStack: async () => ({
+                execResult: { exitCode: 0, stdout: "deleted", stderr: "", durationMs: 10 },
+            }),
         },
     } as unknown as ArbourServer;
 
@@ -85,7 +92,7 @@ function createMockServer(): ArbourServer {
 async function mintAccessToken(scopes: ApiScope[]): Promise<string> {
     const client = registerClient({
         clientName: "Test Agent",
-        redirectUris: [ "http://127.0.0.1:4321/cb" ],
+        redirectUris: ["http://127.0.0.1:4321/cb"],
     });
     const verifier = crypto.randomBytes(32).toString("base64url");
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
@@ -108,7 +115,9 @@ async function mintAccessToken(scopes: ApiScope[]): Promise<string> {
 beforeAll(async () => {
     const db = initDb(":memory:");
     runMigrations(db.$client);
-    db.$client.run("INSERT INTO user (id, username, password, active) VALUES (1, 'admin', 'hash', 1)");
+    db.$client.run(
+        "INSERT INTO user (id, username, password, active) VALUES (1, 'admin', 'hash', 1)",
+    );
     const mock = createMockServer();
     httpServer = mock.httpServer;
     await new Promise<void>((resolve) => {
@@ -154,19 +163,19 @@ describe("REST API & OAuth 2.1 enforcement", () => {
     test("serves OAuth discovery and OpenAPI metadata when enabled", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read", "stacks:read", "stacks:operate" ],
+            apiAllowedScopes: ["hosts:read", "stacks:read", "stacks:operate"],
         });
 
         const prm = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`);
         expect(prm.status).toBe(200);
-        const prmJson = await prm.json() as { resource: string; scopes_supported: string[] };
+        const prmJson = (await prm.json()) as { resource: string; scopes_supported: string[] };
         expect(prmJson.resource).toBe(baseUrl);
         expect(prmJson.scopes_supported).toContain("hosts:read");
 
         const asm = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`);
         expect(asm.status).toBe(200);
-        const asmJson = await asm.json() as { code_challenge_methods_supported: string[] };
-        expect(asmJson.code_challenge_methods_supported).toEqual([ "S256" ]);
+        const asmJson = (await asm.json()) as { code_challenge_methods_supported: string[] };
+        expect(asmJson.code_challenge_methods_supported).toEqual(["S256"]);
 
         const spec = await fetch(`${baseUrl}/api/v1/openapi.json`);
         expect(spec.status).toBe(200);
@@ -182,25 +191,31 @@ describe("REST API & OAuth 2.1 enforcement", () => {
     test("enforces scopes, .env redaction, and multi-host routing", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read", "stacks:read", "stacks:env:read", "stacks:operate" ],
+            apiAllowedScopes: ["hosts:read", "stacks:read", "stacks:env:read", "stacks:operate"],
         });
 
-        const readToken = await mintAccessToken([ "hosts:read", "stacks:read" ]);
+        const readToken = await mintAccessToken(["hosts:read", "stacks:read"]);
 
         // List hosts
         const hostsRes = await fetch(`${baseUrl}/api/v1/hosts`, {
             headers: { authorization: `Bearer ${readToken}` },
         });
         expect(hostsRes.status).toBe(200);
-        const hostsBody = await hostsRes.json() as { ok: boolean; data: { hosts: { id: string }[] } };
-        expect(hostsBody.data.hosts.map((h) => h.id)).toEqual([ "local", "10.0.0.2:5001" ]);
+        const hostsBody = (await hostsRes.json()) as {
+            ok: boolean;
+            data: { hosts: { id: string }[] };
+        };
+        expect(hostsBody.data.hosts.map((h) => h.id)).toEqual(["local", "10.0.0.2:5001"]);
 
         // List stacks on remote host
-        const remoteStacks = await fetch(`${baseUrl}/api/v1/hosts/${encodeURIComponent("10.0.0.2:5001")}/stacks`, {
-            headers: { authorization: `Bearer ${readToken}` },
-        });
+        const remoteStacks = await fetch(
+            `${baseUrl}/api/v1/hosts/${encodeURIComponent("10.0.0.2:5001")}/stacks`,
+            {
+                headers: { authorization: `Bearer ${readToken}` },
+            },
+        );
         expect(remoteStacks.status).toBe(200);
-        const remoteBody = await remoteStacks.json() as { data: { stacks: { name: string }[] } };
+        const remoteBody = (await remoteStacks.json()) as { data: { stacks: { name: string }[] } };
         expect(remoteBody.data.stacks[0].name).toBe("caddy");
 
         // Get stack omits .env by default
@@ -208,29 +223,37 @@ describe("REST API & OAuth 2.1 enforcement", () => {
             headers: { authorization: `Bearer ${readToken}` },
         });
         expect(stackRes.status).toBe(200);
-        const stackBody = await stackRes.json() as { data: { stack: { envRedacted: boolean; composeENV?: string } } };
+        const stackBody = (await stackRes.json()) as {
+            data: { stack: { envRedacted: boolean; composeENV?: string } };
+        };
         expect(stackBody.data.stack.envRedacted).toBe(true);
         expect(stackBody.data.stack.composeENV).toBeUndefined();
 
         // Requesting ?includeEnv=true without stacks:env:read returns 403 insufficient_scope
-        const envForbidden = await fetch(`${baseUrl}/api/v1/hosts/local/stacks/nginx?includeEnv=true`, {
-            headers: { authorization: `Bearer ${readToken}` },
-        });
+        const envForbidden = await fetch(
+            `${baseUrl}/api/v1/hosts/local/stacks/nginx?includeEnv=true`,
+            {
+                headers: { authorization: `Bearer ${readToken}` },
+            },
+        );
         expect(envForbidden.status).toBe(403);
         expect(envForbidden.headers.get("www-authenticate")).toContain("stacks:env:read");
 
         // Restarting without stacks:operate returns 403
-        const opForbidden = await fetch(`${baseUrl}/api/v1/hosts/local/stacks/nginx/actions/restart`, {
-            method: "POST",
-            headers: { authorization: `Bearer ${readToken}` },
-        });
+        const opForbidden = await fetch(
+            `${baseUrl}/api/v1/hosts/local/stacks/nginx/actions/restart`,
+            {
+                method: "POST",
+                headers: { authorization: `Bearer ${readToken}` },
+            },
+        );
         expect(opForbidden.status).toBe(403);
     });
 
     test("ignores X-Forwarded-Host when trustProxy is disabled and blocks cross-site disableAuth consent", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read" ],
+            apiAllowedScopes: ["hosts:read"],
         });
 
         // Spoofed X-Forwarded-Host must be ignored when trustProxy is off
@@ -241,7 +264,7 @@ describe("REST API & OAuth 2.1 enforcement", () => {
             },
         });
         expect(metaRes.status).toBe(200);
-        const meta = await metaRes.json() as { issuer: string };
+        const meta = (await metaRes.json()) as { issuer: string };
         expect(meta.issuer).not.toContain("evil.example.com");
 
         // Enable disableAuth and verify cross-site POST to /oauth/authorize/decision is blocked
@@ -264,10 +287,10 @@ describe("MCP Streamable HTTP layer", () => {
     test("filters tools by OAuth scope and delegates calls through REST API with mcp trigger", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read", "stacks:read", "stacks:operate" ],
+            apiAllowedScopes: ["hosts:read", "stacks:read", "stacks:operate"],
         });
 
-        const token = await mintAccessToken([ "hosts:read", "stacks:read", "stacks:operate" ]);
+        const token = await mintAccessToken(["hosts:read", "stacks:read", "stacks:operate"]);
 
         const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
             requestInit: {
@@ -276,8 +299,7 @@ describe("MCP Streamable HTTP layer", () => {
                 },
             },
         });
-        const client = new Client({ name: "test-mcp-client",
-            version: "1.0.0" });
+        const client = new Client({ name: "test-mcp-client", version: "1.0.0" });
         await client.connect(transport);
 
         const tools = await client.listTools();
@@ -290,29 +312,29 @@ describe("MCP Streamable HTTP layer", () => {
         expect(toolNames).not.toContain("delete_stack");
 
         // Call list_hosts
-        const hostsResult = await client.callTool({ name: "list_hosts",
-            arguments: {} });
+        const hostsResult = await client.callTool({ name: "list_hosts", arguments: {} });
         const hostsText = (hostsResult.content as { type: string; text: string }[])[0].text;
         expect(hostsText).toContain("Homelab Node");
 
         // Call stack_action and confirm trigger is recorded as "mcp"
         const restartResult = await client.callTool({
             name: "stack_action",
-            arguments: { host: "local",
-                name: "nginx",
-                action: "restart" },
+            arguments: { host: "local", name: "nginx", action: "restart" },
         });
         expect(restartResult.isError).toBeFalsy();
         expect(lastTrigger).toBe("mcp");
 
         // External REST callers cannot spoof x-arbour-trigger: mcp
-        const restRestart = await fetch(`${baseUrl}/api/v1/hosts/local/stacks/nginx/actions/restart`, {
-            method: "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "x-arbour-trigger": "mcp",
+        const restRestart = await fetch(
+            `${baseUrl}/api/v1/hosts/local/stacks/nginx/actions/restart`,
+            {
+                method: "POST",
+                headers: {
+                    authorization: `Bearer ${token}`,
+                    "x-arbour-trigger": "mcp",
+                },
             },
-        });
+        );
         expect(restRestart.status).toBe(200);
         expect(lastTrigger).toBe("api");
 

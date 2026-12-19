@@ -12,44 +12,44 @@ import fs from "fs";
 import type { AgentManager } from "./agent-manager";
 
 export interface JWTDecoded {
-    username : string;
-    h? : string;
+    username: string;
+    h?: string;
 }
 
 export interface ArbourSocket extends Socket {
     userID: number;
-    consoleTerminal? : Terminal;
-    instanceManager : AgentManager;
-    endpoint : string;
-    emitAgent : (eventName : string, ...args : unknown[]) => void;
+    consoleTerminal?: Terminal;
+    instanceManager: AgentManager;
+    endpoint: string;
+    emitAgent: (eventName: string, ...args: unknown[]) => void;
 }
 
 // For command line arguments, so they are nullable
 export interface Arguments {
-    sslKey? : string;
-    sslCert? : string;
-    sslKeyPassphrase? : string;
-    port? : number;
-    hostname? : string;
-    dataDir? : string;
-    stacksDir? : string;
-    enableConsole? : boolean;
+    sslKey?: string;
+    sslCert?: string;
+    sslKeyPassphrase?: string;
+    port?: number;
+    hostname?: string;
+    dataDir?: string;
+    stacksDir?: string;
+    enableConsole?: boolean;
 }
 
 // Some config values are required
 export interface Config extends Arguments {
-    dataDir : string;
-    stacksDir : string;
+    dataDir: string;
+    stacksDir: string;
 }
 
-export function checkLogin(socket : ArbourSocket) {
+export function checkLogin(socket: ArbourSocket) {
     if (!socket.userID) {
         throw new Error("You are not logged in.");
     }
 }
 
 export class ValidationError extends Error {
-    constructor(message : string) {
+    constructor(message: string) {
         super(message);
     }
 }
@@ -59,13 +59,18 @@ export class ValidationError extends Error {
  * before passing user-supplied identifiers to `docker` / `docker compose`.
  */
 export function assertSafeDockerArg(value: string, label = "argument"): void {
-    if (!value || typeof value !== "string" || value.startsWith("-") || !/^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]*$/.test(value)) {
+    if (
+        !value ||
+        typeof value !== "string" ||
+        value.startsWith("-") ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]*$/.test(value)
+    ) {
         throw new ValidationError(`Invalid ${label}`);
     }
 }
 
-export function callbackError(error : unknown, callback : unknown) {
-    if (typeof(callback) !== "function") {
+export function callbackError(error: unknown, callback: unknown) {
+    if (typeof callback !== "function") {
         log.error("console", "Callback is not a function");
         return;
     }
@@ -93,15 +98,18 @@ export function callbackError(error : unknown, callback : unknown) {
     }
 }
 
-export function callbackResult(result : unknown, callback : unknown) {
-    if (typeof(callback) !== "function") {
+export function callbackResult(result: unknown, callback: unknown) {
+    if (typeof callback !== "function") {
         log.error("console", "Callback is not a function");
         return;
     }
     callback(result);
 }
 
-export async function doubleCheckPassword(socket: ArbourSocket, currentPassword: unknown): Promise<User> {
+export async function doubleCheckPassword(
+    socket: ArbourSocket,
+    currentPassword: unknown,
+): Promise<User> {
     if (typeof currentPassword !== "string") {
         throw new Error("Wrong data type?");
     }
@@ -119,7 +127,7 @@ export async function doubleCheckPassword(socket: ArbourSocket, currentPassword:
     return new User(row);
 }
 
-export async function fileExists(file : string) {
+export async function fileExists(file: string) {
     try {
         await fs.promises.access(file, fs.constants.F_OK);
         return true;

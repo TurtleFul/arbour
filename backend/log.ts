@@ -50,15 +50,14 @@ const consoleModuleColors = [
     CONSOLE_STYLE_FgPink,
 ];
 
-const consoleLevelColors : Record<string, string> = {
-    "INFO": CONSOLE_STYLE_FgCyan,
-    "WARN": CONSOLE_STYLE_FgYellow,
-    "ERROR": CONSOLE_STYLE_FgRed,
-    "DEBUG": CONSOLE_STYLE_FgGray,
+const consoleLevelColors: Record<string, string> = {
+    INFO: CONSOLE_STYLE_FgCyan,
+    WARN: CONSOLE_STYLE_FgYellow,
+    ERROR: CONSOLE_STYLE_FgRed,
+    DEBUG: CONSOLE_STYLE_FgGray,
 };
 
 class Logger {
-
     /**
      * ARBOUR_HIDE_LOG=debug_monitor,info_monitor
      *
@@ -68,7 +67,7 @@ class Logger {
      *     "info_monitor",
      *  ]
      */
-    hideLog : Record<string, string[]> = {
+    hideLog: Record<string, string[]> = {
         info: [],
         warn: [],
         error: [],
@@ -80,7 +79,7 @@ class Logger {
      */
     constructor() {
         if (typeof process !== "undefined" && process.env.ARBOUR_HIDE_LOG) {
-            const list = process.env.ARBOUR_HIDE_LOG.split(",").map(v => v.toLowerCase());
+            const list = process.env.ARBOUR_HIDE_LOG.split(",").map((v) => v.toLowerCase());
 
             for (const pair of list) {
                 // split first "_" only
@@ -133,7 +132,7 @@ class Logger {
         } else if (level === "WARN") {
             console.warn(timePart, modulePart, levelPart, msg);
         } else if (level === "ERROR") {
-            let msgPart : unknown;
+            let msgPart: unknown;
             if (typeof msg === "string") {
                 msgPart = CONSOLE_STYLE_FgRed + msg + CONSOLE_STYLE_Reset;
             } else {
@@ -143,7 +142,7 @@ class Logger {
         } else if (level === "DEBUG") {
             if (isDev) {
                 timePart = CONSOLE_STYLE_FgGray + now + CONSOLE_STYLE_Reset;
-                let msgPart : unknown;
+                let msgPart: unknown;
                 if (typeof msg === "string") {
                     msgPart = CONSOLE_STYLE_FgGray + msg + CONSOLE_STYLE_Reset;
                 } else {

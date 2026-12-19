@@ -5,7 +5,7 @@
 Arbour is in early development (0.x). Only the latest release receives security fixes.
 
 | Version | Supported |
-|---------|-----------|
+| ------- | --------- |
 | latest  | ✅        |
 | older   | ❌        |
 

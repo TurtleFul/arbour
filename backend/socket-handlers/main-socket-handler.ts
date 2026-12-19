@@ -7,17 +7,21 @@ import { getDb } from "../db/index";
 import { user as userTable } from "../db/schema";
 import { eq, and, or, isNull, ne } from "drizzle-orm";
 import { loginRateLimiter, twoFaRateLimiter } from "../rate-limiter";
-import { generatePasswordHash, needRehashPassword, shake256, SHAKE256_LENGTH, verifyPassword } from "../password-hash";
+import {
+    generatePasswordHash,
+    needRehashPassword,
+    shake256,
+    SHAKE256_LENGTH,
+    verifyPassword,
+} from "../password-hash";
 import { User } from "../models/user";
-import type {
-    ArbourSocket,
-    JWTDecoded } from "../util-server";
+import type { ArbourSocket, JWTDecoded } from "../util-server";
 import {
     callbackError,
     callbackResult,
     checkLogin,
     doubleCheckPassword,
-    ValidationError
+    ValidationError,
 } from "../util-server";
 import { verifyTotp } from "../utils/totp";
 import { passwordStrength } from "check-password-strength";
@@ -32,14 +36,13 @@ import {
 import type { ApiMcpSettings } from "../../common/api-scopes";
 
 export class MainSocketHandler extends SocketHandler {
-    create(socket : ArbourSocket, server : ArbourServer) {
-
+    create(socket: ArbourSocket, server: ArbourServer) {
         // ***************************
         // Public Socket API
         // ***************************
 
         // needSetup — client asks whether first-time setup is required
-        socket.on("needSetup", (callback : (needSetup: boolean) => void) => {
+        socket.on("needSetup", (callback: (needSetup: boolean) => void) => {
             if (typeof callback === "function") {
                 callback(server.needSetup);
             }
@@ -51,32 +54,45 @@ export class MainSocketHandler extends SocketHandler {
                 if (typeof username !== "string" || !username.trim()) {
                     throw new Error("Username is required.");
                 }
-                if (typeof password !== "string" || passwordStrength(password).value === "Too weak") {
-                    throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
+                if (
+                    typeof password !== "string" ||
+                    passwordStrength(password).value === "Too weak"
+                ) {
+                    throw new Error(
+                        "Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.",
+                    );
                 }
 
                 const db = getDb();
                 const hashedPassword = await generatePasswordHash(password);
                 db.transaction((tx) => {
-                    const countResult = db.$client.query<{ count: number }, []>("SELECT COUNT(id) as count FROM user").get();
+                    const countResult = db.$client
+                        .query<{ count: number }, []>("SELECT COUNT(id) as count FROM user")
+                        .get();
                     if (countResult && countResult.count !== 0) {
-                        throw new Error("Arbour has been initialized. If you want to run setup again, please delete the database.");
+                        throw new Error(
+                            "Arbour has been initialized. If you want to run setup again, please delete the database.",
+                        );
                     }
 
-                    tx.insert(userTable).values({
-                        username,
-                        password: hashedPassword,
-                    }).run();
+                    tx.insert(userTable)
+                        .values({
+                            username,
+                            password: hashedPassword,
+                        })
+                        .run();
                 });
 
                 server.needSetup = false;
 
-                callbackResult({
-                    ok: true,
-                    msg: "successAdded",
-                    msgi18n: true,
-                }, callback);
-
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "successAdded",
+                        msgi18n: true,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -89,14 +105,18 @@ export class MainSocketHandler extends SocketHandler {
             log.info("auth", `Login by token. IP=${clientIP}`);
 
             try {
-                const decoded = jwt.verify(token, server.jwtSecret, { algorithms: [ "HS256" ] }) as JWTDecoded;
+                const decoded = jwt.verify(token, server.jwtSecret, {
+                    algorithms: ["HS256"],
+                }) as JWTDecoded;
 
                 log.info("auth", "Username from JWT: " + decoded.username);
 
                 const userRow = getDb()
                     .select()
                     .from(userTable)
-                    .where(and(eq(userTable.username, decoded.username), eq(userTable.active, true)))
+                    .where(
+                        and(eq(userTable.username, decoded.username), eq(userTable.active, true)),
+                    )
                     .get();
                 const user = userRow ? new User(userRow) : null;
 
@@ -110,20 +130,31 @@ export class MainSocketHandler extends SocketHandler {
                     await server.afterLogin(socket, user);
                     log.debug("auth", "afterLogin ok");
 
-                    log.info("auth", `Successfully logged in user ${decoded.username}. IP=${clientIP}`);
+                    log.info(
+                        "auth",
+                        `Successfully logged in user ${decoded.username}. IP=${clientIP}`,
+                    );
 
-                    callbackResult({
-                        ok: true,
-                    }, callback);
+                    callbackResult(
+                        {
+                            ok: true,
+                        },
+                        callback,
+                    );
                 } else {
+                    log.info(
+                        "auth",
+                        `Inactive or deleted user ${decoded.username}. IP=${clientIP}`,
+                    );
 
-                    log.info("auth", `Inactive or deleted user ${decoded.username}. IP=${clientIP}`);
-
-                    callbackResult({
-                        ok: false,
-                        msg: "authUserInactiveOrDeleted",
-                        msgi18n: true,
-                    }, callback);
+                    callbackResult(
+                        {
+                            ok: false,
+                            msg: "authUserInactiveOrDeleted",
+                            msgi18n: true,
+                        },
+                        callback,
+                    );
                 }
             } catch (error) {
                 await loginRateLimiter.removeTokens(1);
@@ -135,13 +166,15 @@ export class MainSocketHandler extends SocketHandler {
                 if (error.message) {
                     log.error("auth", error.message + ` IP=${clientIP}`);
                 }
-                callbackResult({
-                    ok: false,
-                    msg: "authInvalidToken",
-                    msgi18n: true,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: false,
+                        msg: "authInvalidToken",
+                        msgi18n: true,
+                    },
+                    callback,
+                );
             }
-
         });
 
         // Login
@@ -160,8 +193,11 @@ export class MainSocketHandler extends SocketHandler {
             }
 
             // Login Rate Limit
-            if (!await loginRateLimiter.pass(callback)) {
-                log.info("auth", `Too many failed requests for user ${data.username}. IP=${clientIP}`);
+            if (!(await loginRateLimiter.pass(callback))) {
+                log.info(
+                    "auth",
+                    `Too many failed requests for user ${data.username}. IP=${clientIP}`,
+                );
                 return;
             }
 
@@ -171,21 +207,30 @@ export class MainSocketHandler extends SocketHandler {
                 if (!user.twofa_status) {
                     server.afterLogin(socket, user);
 
-                    log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+                    log.info(
+                        "auth",
+                        `Successfully logged in user ${data.username}. IP=${clientIP}`,
+                    );
 
                     callback({
                         ok: true,
                         token: User.createJWT(user, server.jwtSecret),
                     });
                 } else if (!data.token) {
-                    log.info("auth", `2FA token required for user ${data.username}. IP=${clientIP}`);
+                    log.info(
+                        "auth",
+                        `2FA token required for user ${data.username}. IP=${clientIP}`,
+                    );
 
                     callback({
                         tokenRequired: true,
                     });
                 } else {
-                    if (!await twoFaRateLimiter.pass(callback)) {
-                        log.info("auth", `Too many 2FA attempts for user ${data.username}. IP=${clientIP}`);
+                    if (!(await twoFaRateLimiter.pass(callback))) {
+                        log.info(
+                            "auth",
+                            `Too many 2FA attempts for user ${data.username}. IP=${clientIP}`,
+                        );
                         return;
                     }
 
@@ -196,17 +241,25 @@ export class MainSocketHandler extends SocketHandler {
                         const claimed = getDb()
                             .update(userTable)
                             .set({ twofa_last_token: data.token })
-                            .where(and(
-                                eq(userTable.id, user.id),
-                                or(isNull(userTable.twofa_last_token), ne(userTable.twofa_last_token, data.token))
-                            ))
+                            .where(
+                                and(
+                                    eq(userTable.id, user.id),
+                                    or(
+                                        isNull(userTable.twofa_last_token),
+                                        ne(userTable.twofa_last_token, data.token),
+                                    ),
+                                ),
+                            )
                             .returning({ id: userTable.id })
                             .all();
 
                         if (claimed.length > 0) {
                             await server.afterLogin(socket, user);
 
-                            log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+                            log.info(
+                                "auth",
+                                `Successfully logged in user ${data.username}. IP=${clientIP}`,
+                            );
 
                             callback({
                                 ok: true,
@@ -216,7 +269,10 @@ export class MainSocketHandler extends SocketHandler {
                         }
                     }
 
-                    log.warn("auth", `Invalid token provided for user ${data.username}. IP=${clientIP}`);
+                    log.warn(
+                        "auth",
+                        `Invalid token provided for user ${data.username}. IP=${clientIP}`,
+                    );
 
                     callback({
                         ok: false,
@@ -225,8 +281,10 @@ export class MainSocketHandler extends SocketHandler {
                     });
                 }
             } else {
-
-                log.warn("auth", `Incorrect username or password for user ${data.username}. IP=${clientIP}`);
+                log.warn(
+                    "auth",
+                    `Incorrect username or password for user ${data.username}. IP=${clientIP}`,
+                );
 
                 callback({
                     ok: false,
@@ -234,7 +292,6 @@ export class MainSocketHandler extends SocketHandler {
                     msgi18n: true,
                 });
             }
-
         });
 
         // Change Password
@@ -242,12 +299,19 @@ export class MainSocketHandler extends SocketHandler {
             try {
                 checkLogin(socket);
 
-                if (!password || typeof password !== "object" || typeof password.newPassword !== "string" || !password.newPassword) {
+                if (
+                    !password ||
+                    typeof password !== "object" ||
+                    typeof password.newPassword !== "string" ||
+                    !password.newPassword
+                ) {
                     throw new Error("Invalid new password");
                 }
 
                 if (passwordStrength(password.newPassword).value === "Too weak") {
-                    throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
+                    throw new Error(
+                        "Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.",
+                    );
                 }
 
                 let user = await doubleCheckPassword(socket, password.currentPassword);
@@ -255,11 +319,13 @@ export class MainSocketHandler extends SocketHandler {
 
                 server.disconnectAllSocketClients(user.id, socket.id);
 
-                callbackResult({
-                    ok: true,
-                    msg: "Password has been updated successfully.",
-                }, callback);
-
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "Password has been updated successfully.",
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -270,11 +336,13 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
                 const data = await Settings.getSettings("general");
 
-                callbackResult({
-                    ok: true,
-                    data: data,
-                }, callback);
-
+                callbackResult(
+                    {
+                        ok: true,
+                        data: data,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -300,13 +368,15 @@ export class MainSocketHandler extends SocketHandler {
 
                 await Settings.setSettings("general", data);
 
-                callbackResult({
-                    ok: true,
-                    msg: "Saved"
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "Saved",
+                    },
+                    callback,
+                );
 
                 server.sendInfo(socket);
-
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -325,11 +395,11 @@ export class MainSocketHandler extends SocketHandler {
         });
 
         // composerize
-        socket.on("composerize", async (dockerRunCommand : unknown, callback) => {
+        socket.on("composerize", async (dockerRunCommand: unknown, callback) => {
             try {
                 checkLogin(socket);
 
-                if (typeof(dockerRunCommand) !== "string") {
+                if (typeof dockerRunCommand !== "string") {
                     throw new ValidationError("dockerRunCommand must be a string");
                 }
 
@@ -354,11 +424,14 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
                 const settings = await getApiMcpSettings();
                 const grants = listActiveGrants();
-                callbackResult({
-                    ok: true,
-                    settings,
-                    grants,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                        settings,
+                        grants,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -371,12 +444,15 @@ export class MainSocketHandler extends SocketHandler {
                     throw new ValidationError("Settings payload must be an object");
                 }
                 const updated = await setApiMcpSettings(data as Partial<ApiMcpSettings>);
-                callbackResult({
-                    ok: true,
-                    msg: "Saved",
-                    msgi18n: true,
-                    settings: updated,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "Saved",
+                        msgi18n: true,
+                        settings: updated,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -389,18 +465,21 @@ export class MainSocketHandler extends SocketHandler {
                     throw new ValidationError("grantId must be an integer");
                 }
                 revokeGrant(grantId);
-                callbackResult({
-                    ok: true,
-                    msg: "Grant revoked",
-                    grants: listActiveGrants(),
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "Grant revoked",
+                        grants: listActiveGrants(),
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
         });
     }
 
-    async login(username : string, password : string) : Promise<User | null> {
+    async login(username: string, password: string): Promise<User | null> {
         if (typeof username !== "string" || typeof password !== "string") {
             return null;
         }
@@ -411,7 +490,7 @@ export class MainSocketHandler extends SocketHandler {
             .where(and(eq(userTable.username, username), eq(userTable.active, true)))
             .get();
 
-        if (userRow && await verifyPassword(password, userRow.password ?? "")) {
+        if (userRow && (await verifyPassword(password, userRow.password ?? ""))) {
             // Upgrade the hash to bcrypt
             if (needRehashPassword(userRow.password ?? "")) {
                 const newHash = await generatePasswordHash(password);

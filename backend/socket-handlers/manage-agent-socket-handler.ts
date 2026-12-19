@@ -6,15 +6,14 @@ import { callbackError, callbackResult, checkLogin } from "../util-server";
 import type { LooseObject } from "../../common/util-common";
 
 export class ManageAgentSocketHandler extends SocketHandler {
-
-    create(socket : ArbourSocket, server : ArbourServer) {
+    create(socket: ArbourSocket, server: ArbourServer) {
         // addAgent
-        socket.on("addAgent", async (requestData : unknown, callback : unknown) => {
+        socket.on("addAgent", async (requestData: unknown, callback: unknown) => {
             try {
                 log.debug("manage-agent-socket-handler", "addAgent");
                 checkLogin(socket);
 
-                if (typeof(requestData) !== "object" || requestData === null) {
+                if (typeof requestData !== "object" || requestData === null) {
                     throw new Error("Data must be an object");
                 }
 
@@ -31,24 +30,26 @@ export class ManageAgentSocketHandler extends SocketHandler {
                 server.disconnectAllSocketClients(undefined, socket.id);
                 manager.sendAgentList();
 
-                callbackResult({
-                    ok: true,
-                    msg: "agentAddedSuccessfully",
-                    msgi18n: true,
-                }, callback);
-
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "agentAddedSuccessfully",
+                        msgi18n: true,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
         });
 
         // removeAgent
-        socket.on("removeAgent", async (url : unknown, callback : unknown) => {
+        socket.on("removeAgent", async (url: unknown, callback: unknown) => {
             try {
                 log.debug("manage-agent-socket-handler", "removeAgent");
                 checkLogin(socket);
 
-                if (typeof(url) !== "string") {
+                if (typeof url !== "string") {
                     throw new Error("URL must be a string");
                 }
 
@@ -58,20 +59,26 @@ export class ManageAgentSocketHandler extends SocketHandler {
                 server.disconnectAllSocketClients(undefined, socket.id);
                 manager.sendAgentList();
 
-                callbackResult({
-                    ok: true,
-                    msg: "agentRemovedSuccessfully",
-                    msgi18n: true,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "agentRemovedSuccessfully",
+                        msgi18n: true,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
         });
 
         // updateAgent
-        socket.on("updateAgent", async (url : string, updatedName : string, callback : unknown) => {
+        socket.on("updateAgent", async (url: string, updatedName: string, callback: unknown) => {
             try {
-                log.debug("manage-agent-socket-handler", "updateAgent url:" + url + "updatedName: " + updatedName);
+                log.debug(
+                    "manage-agent-socket-handler",
+                    "updateAgent url:" + url + "updatedName: " + updatedName,
+                );
                 checkLogin(socket);
 
                 let manager = socket.instanceManager;
@@ -80,11 +87,14 @@ export class ManageAgentSocketHandler extends SocketHandler {
                 server.disconnectAllSocketClients(undefined, socket.id);
                 manager.sendAgentList();
 
-                callbackResult({
-                    ok: true,
-                    msg: "agentUpdatedSuccessfully",
-                    msgi18n: true,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                        msg: "agentUpdatedSuccessfully",
+                        msgi18n: true,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }

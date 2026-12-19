@@ -57,7 +57,7 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
             "blocked-stack",
             "services:\n  app:\n    image: alpine\n",
             "",
-            true
+            true,
         );
         await Bun.sleep(150);
         expect(fs.existsSync(path.join(server.stacksDir, "blocked-stack"))).toBe(false);
@@ -108,16 +108,25 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
             "../escape",
             "services:\n  web:\n    image: alpine\n",
             "",
-            true
+            true,
         );
         expect(badNameRes.ok).toBe(false);
 
         // 2. Save a valid stack
         const yaml = "services:\n  web:\n    image: busybox:stable\n";
-        const saveRes = await client.emitAgentAck<BasicRes>("", "saveStack", "alpha-app", yaml, "FOO=bar\n", true);
+        const saveRes = await client.emitAgentAck<BasicRes>(
+            "",
+            "saveStack",
+            "alpha-app",
+            yaml,
+            "FOO=bar\n",
+            true,
+        );
         expect(saveRes.ok).toBe(true);
         expect(fs.existsSync(path.join(server.stacksDir, "alpha-app", "compose.yaml"))).toBe(true);
-        expect(fs.readFileSync(path.join(server.stacksDir, "alpha-app", ".env"), "utf-8")).toBe("FOO=bar\n");
+        expect(fs.readFileSync(path.join(server.stacksDir, "alpha-app", ".env"), "utf-8")).toBe(
+            "FOO=bar\n",
+        );
 
         // 3. Read back via getStack
         const getRes = await client.emitAgentAck<BasicRes>("", "getStack", "alpha-app");
@@ -134,16 +143,32 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
                 stderr: "simulated daemon error\n",
             },
         ]);
-        const failDeploy = await client.emitAgentAck<BasicRes>("", "deployStack", "alpha-app", yaml, "FOO=bar\n", false);
+        const failDeploy = await client.emitAgentAck<BasicRes>(
+            "",
+            "deployStack",
+            "alpha-app",
+            yaml,
+            "FOO=bar\n",
+            false,
+        );
         expect(failDeploy.ok).toBe(false);
 
         // 5. Deploy succeeds when fake docker returns 0
         server.fakeDocker.setRules([]);
         server.fakeDocker.clearInvocations();
-        const okDeploy = await client.emitAgentAck<BasicRes>("", "deployStack", "alpha-app", yaml, "FOO=bar\n", false);
+        const okDeploy = await client.emitAgentAck<BasicRes>(
+            "",
+            "deployStack",
+            "alpha-app",
+            yaml,
+            "FOO=bar\n",
+            false,
+        );
         expect(okDeploy.ok).toBe(true);
         const invocations = server.fakeDocker.getInvocations();
-        expect(invocations.some((args) => args.includes("compose") && args.includes("up"))).toBe(true);
+        expect(invocations.some((args) => args.includes("compose") && args.includes("up"))).toBe(
+            true,
+        );
 
         // 6. Delete removes stack directory
         const delRes = await client.emitAgentAck<BasicRes>("", "deleteStack", "alpha-app");
@@ -162,7 +187,7 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
         const setSettingsRes = await client.emitAck<BasicRes>(
             "setSettings",
             { primaryHostname: "int.arbour.test" },
-            "IntTestPass123!"
+            "IntTestPass123!",
         );
         expect(setSettingsRes.ok).toBe(true);
 

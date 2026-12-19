@@ -14,6 +14,9 @@ frontend-dist
 .claude
 CLAUDE.md
 
+# Compiled binary
+/arbour
+
 # Dagger build artifacts
 /arbour-dagger.tar
 /arbour*.tar

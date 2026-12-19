@@ -39,7 +39,11 @@ export async function findFreePort(): Promise<number> {
     });
 }
 
-export async function waitForServer(url: string, timeoutMs = 25_000, getLogs?: () => string): Promise<void> {
+export async function waitForServer(
+    url: string,
+    timeoutMs = 25_000,
+    getLogs?: () => string,
+): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         try {
@@ -73,7 +77,7 @@ export async function startArbourServer(options?: {
         fs.mkdirSync(sampleDir, { recursive: true });
         fs.writeFileSync(
             path.join(sampleDir, "compose.yaml"),
-            "services:\n  web:\n    image: nginx:alpine\n"
+            "services:\n  web:\n    image: nginx:alpine\n",
         );
     }
 
@@ -87,7 +91,15 @@ export async function startArbourServer(options?: {
 
     const proc = spawn(
         "bun",
-        [ "./backend/index.ts", "--port", String(port), "--dataDir", dataDir, "--stacksDir", stacksDir ],
+        [
+            "./backend/index.ts",
+            "--port",
+            String(port),
+            "--dataDir",
+            dataDir,
+            "--stacksDir",
+            stacksDir,
+        ],
         {
             cwd: process.cwd(),
             env: {
@@ -97,7 +109,7 @@ export async function startArbourServer(options?: {
                 ...options?.env,
             },
             stdio: "pipe",
-        }
+        },
     );
 
     proc.stdout?.on("data", appendLog);
@@ -166,7 +178,9 @@ export function getSharedServerState(): SharedServerState {
         };
     }
     if (!fs.existsSync(SHARED_STATE_PATH)) {
-        throw new Error(`Shared E2E server state not found at ${SHARED_STATE_PATH}. Did globalSetup run?`);
+        throw new Error(
+            `Shared E2E server state not found at ${SHARED_STATE_PATH}. Did globalSetup run?`,
+        );
     }
     return JSON.parse(fs.readFileSync(SHARED_STATE_PATH, "utf-8")) as SharedServerState;
 }
@@ -177,8 +191,8 @@ export function isDockerAvailable(): boolean {
     if (cachedDockerAvailable !== null) {
         return cachedDockerAvailable;
     }
-    const info = spawnSync("docker", [ "info" ], { stdio: "ignore" });
-    const compose = spawnSync("docker", [ "compose", "version" ], { stdio: "ignore" });
+    const info = spawnSync("docker", ["info"], { stdio: "ignore" });
+    const compose = spawnSync("docker", ["compose", "version"], { stdio: "ignore" });
     cachedDockerAvailable = info.status === 0 && compose.status === 0;
     return cachedDockerAvailable;
 }
@@ -188,7 +202,7 @@ export function cleanupComposeProject(projectName: string, cwd?: string): void {
         return;
     }
     if (cwd && fs.existsSync(cwd)) {
-        spawnSync("docker", [ "compose", "-p", projectName, "down", "-v", "--remove-orphans" ], {
+        spawnSync("docker", ["compose", "-p", projectName, "down", "-v", "--remove-orphans"], {
             cwd,
             stdio: "ignore",
             timeout: 30_000,
@@ -197,45 +211,45 @@ export function cleanupComposeProject(projectName: string, cwd?: string): void {
     // Also remove any containers matching the compose project label in case the directory was already deleted
     const ps = spawnSync(
         "docker",
-        [ "ps", "-aq", "--filter", `label=com.docker.compose.project=${projectName}` ],
+        ["ps", "-aq", "--filter", `label=com.docker.compose.project=${projectName}`],
         {
             encoding: "utf-8",
             timeout: 15_000,
-        }
+        },
     );
     const ids = (ps.stdout ?? "").trim().split(/\s+/).filter(Boolean);
     if (ids.length > 0) {
-        spawnSync("docker", [ "rm", "-f", "-v", ...ids ], {
+        spawnSync("docker", ["rm", "-f", "-v", ...ids], {
             stdio: "ignore",
             timeout: 30_000,
         });
     }
     const nets = spawnSync(
         "docker",
-        [ "network", "ls", "-q", "--filter", `label=com.docker.compose.project=${projectName}` ],
+        ["network", "ls", "-q", "--filter", `label=com.docker.compose.project=${projectName}`],
         {
             encoding: "utf-8",
             timeout: 15_000,
-        }
+        },
     );
     const netIds = (nets.stdout ?? "").trim().split(/\s+/).filter(Boolean);
     if (netIds.length > 0) {
-        spawnSync("docker", [ "network", "rm", ...netIds ], {
+        spawnSync("docker", ["network", "rm", ...netIds], {
             stdio: "ignore",
             timeout: 15_000,
         });
     }
     const vols = spawnSync(
         "docker",
-        [ "volume", "ls", "-q", "--filter", `label=com.docker.compose.project=${projectName}` ],
+        ["volume", "ls", "-q", "--filter", `label=com.docker.compose.project=${projectName}`],
         {
             encoding: "utf-8",
             timeout: 15_000,
-        }
+        },
     );
     const volIds = (vols.stdout ?? "").trim().split(/\s+/).filter(Boolean);
     if (volIds.length > 0) {
-        spawnSync("docker", [ "volume", "rm", "-f", ...volIds ], {
+        spawnSync("docker", ["volume", "rm", "-f", ...volIds], {
             stdio: "ignore",
             timeout: 15_000,
         });

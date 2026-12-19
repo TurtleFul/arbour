@@ -40,17 +40,17 @@ On a Docker host with the Compose plugin, save this as `compose.yaml` in a dedic
 
 ```yaml
 services:
-  arbour:
-    image: ghcr.io/turtleful/arbour:latest
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:5001:5001"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./data:/app/data
-      - /opt/stacks:/opt/stacks
-    environment:
-      - TZ=${TZ:-UTC}
+    arbour:
+        image: ghcr.io/turtleful/arbour:latest
+        restart: unless-stopped
+        ports:
+            - "127.0.0.1:5001:5001"
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock
+            - ./data:/app/data
+            - /opt/stacks:/opt/stacks
+        environment:
+            - TZ=${TZ:-UTC}
 ```
 
 From that directory, with permission to create `/opt/stacks`:
@@ -64,12 +64,12 @@ Open <http://127.0.0.1:5001>, create the admin account, then [deploy a sample st
 
 Available image tags:
 
-| Tag | Contents |
-|---|---|
-| `:latest` | Latest tagged release |
-| `:X.Y.Z` | One specific release |
-| `:X.Y`, `:X` | Latest release in that minor or major series |
-| `:next` | Head of `main` — all changes since the last release |
+| Tag          | Contents                                            |
+| ------------ | --------------------------------------------------- |
+| `:latest`    | Latest tagged release                               |
+| `:X.Y.Z`     | One specific release                                |
+| `:X.Y`, `:X` | Latest release in that minor or major series        |
+| `:next`      | Head of `main` — all changes since the last release |
 
 Pin to a specific `X.Y.Z` tag for production.
 

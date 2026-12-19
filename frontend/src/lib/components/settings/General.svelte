@@ -1,19 +1,24 @@
 <script lang="ts">
-import { t } from "svelte-i18n";
-import { settingsStore } from "#lib/stores/settings.svelte";
+    import { t } from "svelte-i18n";
+    import { settingsStore } from "#lib/stores/settings.svelte";
 
-function saveGeneral() {
-    settingsStore.save();
-}
+    function saveGeneral() {
+        settingsStore.save();
+    }
 
-function autoGetPrimaryHostname() {
-    settingsStore.settings.primaryHostname = location.hostname;
-}
+    function autoGetPrimaryHostname() {
+        settingsStore.settings.primaryHostname = location.hostname;
+    }
 </script>
 
-<form class="my-4" autocomplete="off" onsubmit={(e) => {
-    e.preventDefault(); saveGeneral();
-}}>
+<form
+    class="my-4"
+    autocomplete="off"
+    onsubmit={(e) => {
+        e.preventDefault();
+        saveGeneral();
+    }}
+>
     <div class="mb-3">
         <label for="primaryHostname" class="form-label">{$t("primaryHostname")}</label>
         <div class="input-group">

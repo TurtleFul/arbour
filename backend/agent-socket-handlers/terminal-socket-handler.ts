@@ -7,17 +7,16 @@ import { AgentSocketHandler } from "../agent-socket-handler";
 import type { AgentSocket } from "../../common/agent-socket";
 
 export class TerminalSocketHandler extends AgentSocketHandler {
-    create(socket : ArbourSocket, server : ArbourServer, agentSocket : AgentSocket) {
-
-        agentSocket.on("terminalInput", async (terminalName : unknown, cmd : unknown, callback) => {
+    create(socket: ArbourSocket, server: ArbourServer, agentSocket: AgentSocket) {
+        agentSocket.on("terminalInput", async (terminalName: unknown, cmd: unknown, callback) => {
             try {
                 checkLogin(socket);
 
-                if (typeof(terminalName) !== "string") {
+                if (typeof terminalName !== "string") {
                     throw new Error("Terminal name must be a string.");
                 }
 
-                if (typeof(cmd) !== "string") {
+                if (typeof cmd !== "string") {
                     throw new Error("Command must be a string.");
                 }
 
@@ -34,7 +33,7 @@ export class TerminalSocketHandler extends AgentSocketHandler {
         });
 
         // Main Terminal
-        agentSocket.on("mainTerminal", async (terminalName : unknown, callback) => {
+        agentSocket.on("mainTerminal", async (terminalName: unknown, callback) => {
             try {
                 checkLogin(socket);
 
@@ -46,7 +45,7 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                 // TODO: Reset the name here, force one main terminal for now
                 terminalName = "console";
 
-                if (typeof(terminalName) !== "string") {
+                if (typeof terminalName !== "string") {
                     throw new ValidationError("Terminal name must be a string.");
                 }
 
@@ -63,9 +62,12 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                 terminal.join(socket);
                 terminal.start();
 
-                callbackResult({
-                    ok: true,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: true,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -75,24 +77,27 @@ export class TerminalSocketHandler extends AgentSocketHandler {
         agentSocket.on("checkMainTerminal", async (callback) => {
             try {
                 checkLogin(socket);
-                callbackResult({
-                    ok: server.config.enableConsole,
-                }, callback);
+                callbackResult(
+                    {
+                        ok: server.config.enableConsole,
+                    },
+                    callback,
+                );
             } catch (e) {
                 callbackError(e, callback);
             }
         });
 
         // Join Output Terminal
-        agentSocket.on("terminalJoin", async (terminalName : unknown, callback) => {
-            if (typeof(callback) !== "function") {
+        agentSocket.on("terminalJoin", async (terminalName: unknown, callback) => {
+            if (typeof callback !== "function") {
                 log.debug("console", "Callback is not a function.");
                 return;
             }
 
             try {
                 checkLogin(socket);
-                if (typeof(terminalName) !== "string") {
+                if (typeof terminalName !== "string") {
                     throw new ValidationError("Terminal name must be a string.");
                 }
 
@@ -101,7 +106,7 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                 // socketList is keyed by socket.id so calling join twice is idempotent.
                 terminal?.join(socket);
 
-                const buffer : string = terminal?.getBuffer() ?? "";
+                const buffer: string = terminal?.getBuffer() ?? "";
 
                 if (!buffer) {
                     log.debug("console", "No buffer found.");
@@ -117,15 +122,15 @@ export class TerminalSocketHandler extends AgentSocketHandler {
         });
 
         // Join Output Terminal
-        agentSocket.on("terminalLeave", async (terminalName : unknown, callback) => {
-            if (typeof(callback) !== "function") {
+        agentSocket.on("terminalLeave", async (terminalName: unknown, callback) => {
+            if (typeof callback !== "function") {
                 log.debug("console", "Callback is not a function.");
                 return;
             }
 
             try {
                 checkLogin(socket);
-                if (typeof(terminalName) !== "string") {
+                if (typeof terminalName !== "string") {
                     throw new ValidationError("Terminal name must be a string.");
                 }
 
@@ -135,7 +140,7 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                 }
 
                 callback({
-                    ok: true
+                    ok: true,
                 });
             } catch (e) {
                 callbackError(e, callback);
@@ -143,34 +148,38 @@ export class TerminalSocketHandler extends AgentSocketHandler {
         });
 
         // Resize Terminal
-        agentSocket.on("terminalResize", async (terminalName: unknown, rows: unknown, cols: unknown) => {
-            try {
-                checkLogin(socket);
-                if (typeof terminalName !== "string") {
-                    throw new Error("Terminal name must be a string.");
-                }
+        agentSocket.on(
+            "terminalResize",
+            async (terminalName: unknown, rows: unknown, cols: unknown) => {
+                try {
+                    checkLogin(socket);
+                    if (typeof terminalName !== "string") {
+                        throw new Error("Terminal name must be a string.");
+                    }
 
-                if (typeof rows !== "number" || !Number.isFinite(rows) || rows <= 0) {
-                    throw new Error("Rows must be a positive finite number.");
-                }
-                if (typeof cols !== "number" || !Number.isFinite(cols) || cols <= 0) {
-                    throw new Error("Cols must be a positive finite number.");
-                }
+                    if (typeof rows !== "number" || !Number.isFinite(rows) || rows <= 0) {
+                        throw new Error("Rows must be a positive finite number.");
+                    }
+                    if (typeof cols !== "number" || !Number.isFinite(cols) || cols <= 0) {
+                        throw new Error("Cols must be a positive finite number.");
+                    }
 
-                let terminal = Terminal.getTerminal(terminalName);
+                    let terminal = Terminal.getTerminal(terminalName);
 
-                // log.info("terminal", terminal);
-                if (terminal instanceof Terminal) {
-                    terminal.resize(cols, rows);
-                } else {
-                    throw new Error(`${terminalName} Terminal not found.`);
-                }
-            } catch (e) {
-                log.warn("terminalResize",
+                    // log.info("terminal", terminal);
+                    if (terminal instanceof Terminal) {
+                        terminal.resize(cols, rows);
+                    } else {
+                        throw new Error(`${terminalName} Terminal not found.`);
+                    }
+                } catch (e) {
+                    log.warn(
+                        "terminalResize",
                         // @ts-expect-error e is typed as unknown in the catch clause
-                        `Error on ${terminalName}: ${e.message}`
-                );
-            }
-        });
+                        `Error on ${terminalName}: ${e.message}`,
+                    );
+                }
+            },
+        );
     }
 }

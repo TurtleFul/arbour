@@ -6,11 +6,13 @@
 - Docker (required at runtime for stack management — the backend talks to the host Docker socket)
 
 Install Bun:
+
 ```bash
 curl -fsSL https://bun.sh/install | bash
 ```
 
 Check your versions:
+
 ```bash
 bun --version
 docker --version
@@ -34,19 +36,21 @@ mkdir -p stacks
 
 Arbour has two servers in dev mode:
 
-| Server | Port | Command |
-|---|---|---|
-| Frontend (Vite) | 5173 | `bun run dev:frontend` |
-| Backend (Express + Socket.io) | 5001 | `bun run dev:backend` |
+| Server                        | Port | Command                |
+| ----------------------------- | ---- | ---------------------- |
+| Frontend (Vite)               | 5173 | `bun run dev:frontend` |
+| Backend (Express + Socket.io) | 5001 | `bun run dev:backend`  |
 
 Open two terminals from the project root:
 
 **Terminal 1 — Backend:**
+
 ```bash
 bun run dev:backend
 ```
 
 **Terminal 2 — Frontend:**
+
 ```bash
 bun run dev:frontend
 ```
@@ -67,16 +71,16 @@ This starts both servers in parallel. Running them in separate terminals gives c
 
 Bun loads `.env` natively — no `dotenv` import needed.
 
-| Variable | Default | Description |
-|---|---|---|
-| `ARBOUR_STACKS_DIR` | `./stacks` in development, `/opt/stacks` otherwise | Override the stacks directory inside the container (optional in Docker — just mount to `/opt/stacks`) |
-| `ARBOUR_PORT` | `5001` | Backend server port |
-| `ARBOUR_DATA_DIR` | `./data/` | Directory for the SQLite database and other runtime data |
-| `ARBOUR_HOSTNAME` | (unset) | Bind hostname |
-| `ARBOUR_ENABLE_CONSOLE` | `false` | Enable the web console feature |
-| `ARBOUR_HIDE_LOG` | (unset) | Suppress log output, e.g. `debug_monitor,info_monitor` |
-| `ARBOUR_SSL_KEY` | (unset) | Path to SSL key file |
-| `ARBOUR_SSL_CERT` | (unset) | Path to SSL certificate file |
+| Variable                | Default                                            | Description                                                                                           |
+| ----------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `ARBOUR_STACKS_DIR`     | `./stacks` in development, `/opt/stacks` otherwise | Override the stacks directory inside the container (optional in Docker — just mount to `/opt/stacks`) |
+| `ARBOUR_PORT`           | `5001`                                             | Backend server port                                                                                   |
+| `ARBOUR_DATA_DIR`       | `./data/`                                          | Directory for the SQLite database and other runtime data                                              |
+| `ARBOUR_HOSTNAME`       | (unset)                                            | Bind hostname                                                                                         |
+| `ARBOUR_ENABLE_CONSOLE` | `false`                                            | Enable the web console feature                                                                        |
+| `ARBOUR_HIDE_LOG`       | (unset)                                            | Suppress log output, e.g. `debug_monitor,info_monitor`                                                |
+| `ARBOUR_SSL_KEY`        | (unset)                                            | Path to SSL key file                                                                                  |
+| `ARBOUR_SSL_CERT`       | (unset)                                            | Path to SSL certificate file                                                                          |
 
 ## Data
 

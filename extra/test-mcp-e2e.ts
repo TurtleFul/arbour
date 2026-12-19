@@ -61,23 +61,35 @@ async function main() {
     await step("RFC 9728 Protected Resource Metadata (/mcp)", async () => {
         const res = await fetch(`${BASE_URL}/.well-known/oauth-protected-resource/mcp`);
         assert(res.status === 200, `Expected 200, got ${res.status}`);
-        const json = await res.json() as { resource?: string; authorization_servers?: string[] };
+        const json = (await res.json()) as { resource?: string; authorization_servers?: string[] };
         assert(json.resource === `${BASE_URL}/mcp`, `Unexpected resource: ${json.resource}`);
-        assert(Array.isArray(json.authorization_servers) && json.authorization_servers.length > 0, "Missing authorization_servers");
+        assert(
+            Array.isArray(json.authorization_servers) && json.authorization_servers.length > 0,
+            "Missing authorization_servers",
+        );
     });
 
     await step("RFC 8414 Authorization Server Metadata", async () => {
         const res = await fetch(`${BASE_URL}/.well-known/oauth-authorization-server`);
         assert(res.status === 200, `Expected 200, got ${res.status}`);
-        const json = await res.json() as { code_challenge_methods_supported?: string[]; resource_indicators_supported?: boolean };
-        assert(json.code_challenge_methods_supported?.includes("S256"), "Missing PKCE S256 support");
-        assert(json.resource_indicators_supported === true, "Missing resource_indicators_supported");
+        const json = (await res.json()) as {
+            code_challenge_methods_supported?: string[];
+            resource_indicators_supported?: boolean;
+        };
+        assert(
+            json.code_challenge_methods_supported?.includes("S256"),
+            "Missing PKCE S256 support",
+        );
+        assert(
+            json.resource_indicators_supported === true,
+            "Missing resource_indicators_supported",
+        );
     });
 
     await step("OpenAPI 3.1 Spec (/api/v1/openapi.json)", async () => {
         const res = await fetch(`${BASE_URL}/api/v1/openapi.json`);
         assert(res.status === 200, `Expected 200, got ${res.status}`);
-        const json = await res.json() as { openapi?: string };
+        const json = (await res.json()) as { openapi?: string };
         assert(json.openapi === "3.1.0", `Unexpected OpenAPI version: ${json.openapi}`);
     });
 
@@ -85,18 +97,20 @@ async function main() {
         const res = await fetch(`${BASE_URL}/mcp`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0",
-                id: 1,
-                method: "initialize",
-                params: {} }),
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
         });
         assert(res.status === 401, `Expected 401, got ${res.status}`);
         const wwwAuth = res.headers.get("www-authenticate") ?? "";
-        assert(wwwAuth.includes("oauth-protected-resource/mcp"), `Unexpected WWW-Authenticate: ${wwwAuth}`);
+        assert(
+            wwwAuth.includes("oauth-protected-resource/mcp"),
+            `Unexpected WWW-Authenticate: ${wwwAuth}`,
+        );
     });
 
     if (!ACCESS_TOKEN) {
-        console.log("\nSkipping authenticated MCP lifecycle tests (set ARBOUR_ACCESS_TOKEN to run full suite).");
+        console.log(
+            "\nSkipping authenticated MCP lifecycle tests (set ARBOUR_ACCESS_TOKEN to run full suite).",
+        );
         process.exit(failed > 0 ? 1 : 0);
     }
 
@@ -108,27 +122,33 @@ async function main() {
             },
         },
     });
-    const client = new Client({ name: "arbour-e2e-suite",
-        version: "1.0.0" });
+    const client = new Client({ name: "arbour-e2e-suite", version: "1.0.0" });
     await client.connect(transport);
 
     const toolsRes = await client.listTools();
     const availableTools = new Set(toolsRes.tools.map((t) => t.name));
-    console.log(`\nConnected via MCP. Available tools (${availableTools.size}): ${Array.from(availableTools).join(", ")}\n`);
+    console.log(
+        `\nConnected via MCP. Available tools (${availableTools.size}): ${Array.from(availableTools).join(", ")}\n`,
+    );
 
     if (availableTools.has("list_hosts")) {
         await step("MCP list_hosts", async () => {
-            const data = parseToolJson(await client.callTool({ name: "list_hosts",
-                arguments: {} }));
+            const data = parseToolJson(
+                await client.callTool({ name: "list_hosts", arguments: {} }),
+            );
             const hosts = data.hosts as { id: string }[];
-            assert(Array.isArray(hosts) && hosts.some((h) => h.id === "local"), "Expected 'local' host");
+            assert(
+                Array.isArray(hosts) && hosts.some((h) => h.id === "local"),
+                "Expected 'local' host",
+            );
         });
     }
 
     if (availableTools.has("list_stacks")) {
         await step("MCP list_stacks (local)", async () => {
-            const data = parseToolJson(await client.callTool({ name: "list_stacks",
-                arguments: { host: "local" } }));
+            const data = parseToolJson(
+                await client.callTool({ name: "list_stacks", arguments: { host: "local" } }),
+            );
             assert(Array.isArray(data.stacks), "Expected stacks array");
         });
     }
@@ -136,16 +156,18 @@ async function main() {
     let created = false;
     if (availableTools.has("create_stack")) {
         await step(`MCP create_stack + deploy (${TEST_STACK})`, async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "create_stack",
-                arguments: {
-                    host: "local",
-                    name: TEST_STACK,
-                    composeYAML: `services:\n  web:\n    image: ${TEST_IMAGE}\n    environment:\n      - SMOKE_ENV=\${SMOKE_ENV:-fallback}\n`,
-                    composeENV: "SMOKE_ENV=initial\n",
-                    deploy: true,
-                },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "create_stack",
+                    arguments: {
+                        host: "local",
+                        name: TEST_STACK,
+                        composeYAML: `services:\n  web:\n    image: ${TEST_IMAGE}\n    environment:\n      - SMOKE_ENV=\${SMOKE_ENV:-fallback}\n`,
+                        composeENV: "SMOKE_ENV=initial\n",
+                        deploy: true,
+                    },
+                }),
+            );
             assert(data.deployed === true, "Expected deployed=true");
             created = true;
         });
@@ -153,115 +175,138 @@ async function main() {
 
     if (created && availableTools.has("get_stack")) {
         await step("MCP get_stack (env redacted by default)", async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "get_stack",
-                arguments: { host: "local",
-                    name: TEST_STACK,
-                    includeEnv: false },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "get_stack",
+                    arguments: { host: "local", name: TEST_STACK, includeEnv: false },
+                }),
+            );
             const stack = data.stack as { envRedacted?: boolean; composeENV?: string };
-            assert(stack.envRedacted === true && stack.composeENV === undefined, "Expected .env to be redacted");
+            assert(
+                stack.envRedacted === true && stack.composeENV === undefined,
+                "Expected .env to be redacted",
+            );
         });
 
         await step("MCP get_stack_logs", async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "get_stack_logs",
-                arguments: { host: "local",
-                    name: TEST_STACK,
-                    tail: 10 },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "get_stack_logs",
+                    arguments: { host: "local", name: TEST_STACK, tail: 10 },
+                }),
+            );
             assert(typeof data.logs === "string", "Expected logs string");
         });
 
         await step("MCP get_stack_stats", async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "get_stack_stats",
-                arguments: { host: "local",
-                    name: TEST_STACK },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "get_stack_stats",
+                    arguments: { host: "local", name: TEST_STACK },
+                }),
+            );
             assert(typeof data.stats === "object" && data.stats !== null, "Expected stats object");
         });
 
         await step("MCP inspect_container", async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "inspect_container",
-                arguments: { host: "local",
-                    container: `${TEST_STACK}-web-1` },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "inspect_container",
+                    arguments: { host: "local", container: `${TEST_STACK}-web-1` },
+                }),
+            );
             const insp = data.inspection as { State?: { Running?: boolean } };
             assert(insp?.State?.Running === true, "Expected container to be running");
         });
     }
 
-    if (created && availableTools.has("update_stack_compose") && availableTools.has("deploy_stack")) {
+    if (
+        created &&
+        availableTools.has("update_stack_compose") &&
+        availableTools.has("deploy_stack")
+    ) {
         await step("MCP update_stack_compose + deploy_stack", async () => {
-            parseToolJson(await client.callTool({
-                name: "update_stack_compose",
-                arguments: {
-                    host: "local",
-                    name: TEST_STACK,
-                    composeYAML: `services:\n  web:\n    image: ${TEST_IMAGE}\n    environment:\n      - SMOKE_ENV=\${SMOKE_ENV:-fallback}\n    labels:\n      - arbour.e2e=updated\n`,
-                    composeENV: "SMOKE_ENV=updated\n",
-                    deploy: false,
-                },
-            }));
-            const deployRes = parseToolJson(await client.callTool({
-                name: "deploy_stack",
-                arguments: { host: "local",
-                    name: TEST_STACK },
-            }));
+            parseToolJson(
+                await client.callTool({
+                    name: "update_stack_compose",
+                    arguments: {
+                        host: "local",
+                        name: TEST_STACK,
+                        composeYAML: `services:\n  web:\n    image: ${TEST_IMAGE}\n    environment:\n      - SMOKE_ENV=\${SMOKE_ENV:-fallback}\n    labels:\n      - arbour.e2e=updated\n`,
+                        composeENV: "SMOKE_ENV=updated\n",
+                        deploy: false,
+                    },
+                }),
+            );
+            const deployRes = parseToolJson(
+                await client.callTool({
+                    name: "deploy_stack",
+                    arguments: { host: "local", name: TEST_STACK },
+                }),
+            );
             assert(deployRes.action === "deploy", "Expected deploy action");
         });
     }
 
     if (created && availableTools.has("service_action")) {
         await step("MCP service_action (restart web)", async () => {
-            parseToolJson(await client.callTool({
-                name: "service_action",
-                arguments: { host: "local",
-                    name: TEST_STACK,
-                    service: "web",
-                    action: "restart" },
-            }));
+            parseToolJson(
+                await client.callTool({
+                    name: "service_action",
+                    arguments: {
+                        host: "local",
+                        name: TEST_STACK,
+                        service: "web",
+                        action: "restart",
+                    },
+                }),
+            );
         });
     }
 
     if (created && availableTools.has("stack_action")) {
-        for (const action of [ "stop", "start", "restart", "down" ] as const) {
+        for (const action of ["stop", "start", "restart", "down"] as const) {
             await step(`MCP stack_action (${action})`, async () => {
-                parseToolJson(await client.callTool({
-                    name: "stack_action",
-                    arguments: { host: "local",
-                        name: TEST_STACK,
-                        action },
-                }));
+                parseToolJson(
+                    await client.callTool({
+                        name: "stack_action",
+                        arguments: { host: "local", name: TEST_STACK, action },
+                    }),
+                );
             });
         }
     }
 
     if (created && availableTools.has("get_stack_events")) {
         await step("MCP get_stack_events records trigger='mcp'", async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "get_stack_events",
-                arguments: { host: "local",
-                    name: TEST_STACK },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "get_stack_events",
+                    arguments: { host: "local", name: TEST_STACK },
+                }),
+            );
             const events = data.events as { trigger: string }[];
-            assert(Array.isArray(events) && events.some((e) => e.trigger === "mcp"), "Expected at least one event with trigger='mcp'");
+            assert(
+                Array.isArray(events) && events.some((e) => e.trigger === "mcp"),
+                "Expected at least one event with trigger='mcp'",
+            );
         });
     }
 
     if (created && availableTools.has("delete_stack")) {
         await step(`MCP delete_stack (${TEST_STACK})`, async () => {
-            const data = parseToolJson(await client.callTool({
-                name: "delete_stack",
-                arguments: { host: "local",
-                    name: TEST_STACK },
-            }));
+            const data = parseToolJson(
+                await client.callTool({
+                    name: "delete_stack",
+                    arguments: { host: "local", name: TEST_STACK },
+                }),
+            );
             assert(data.deleted === true, "Expected deleted=true");
         });
     } else if (created) {
-        console.log(`\nNote: 'delete_stack' not granted on this token; '${TEST_STACK}' was downed but its folder remains.`);
+        console.log(
+            `\nNote: 'delete_stack' not granted on this token; '${TEST_STACK}' was downed but its folder remains.`,
+        );
     }
 
     await client.close();

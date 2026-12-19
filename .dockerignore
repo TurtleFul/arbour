@@ -16,6 +16,7 @@ docker
 .editorconfig
 eslint.config.js
 tsconfig.tsbuildinfo
+/arbour
 *.tar
 README.md
 CLAUDE.md

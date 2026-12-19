@@ -1,10 +1,9 @@
-type AgentCallback = (...args : unknown[]) => unknown;
+type AgentCallback = (...args: unknown[]) => unknown;
 
 export class AgentSocket {
+    eventList: Map<string, Set<AgentCallback>> = new Map();
 
-    eventList : Map<string, Set<AgentCallback>> = new Map();
-
-    on(event : string, callback : AgentCallback) {
+    on(event: string, callback: AgentCallback) {
         let listeners = this.eventList.get(event);
         if (!listeners) {
             listeners = new Set();
@@ -13,7 +12,7 @@ export class AgentSocket {
         listeners.add(callback);
     }
 
-    off(event : string, callback? : AgentCallback) {
+    off(event: string, callback?: AgentCallback) {
         if (!callback) {
             this.eventList.delete(event);
             return;
@@ -27,17 +26,20 @@ export class AgentSocket {
         }
     }
 
-    call(eventName : string, ...args : unknown[]) {
+    call(eventName: string, ...args: unknown[]) {
         const listeners = this.eventList.get(eventName);
         if (!listeners) {
             return;
         }
-        for (const callback of [ ...listeners ]) {
+        for (const callback of [...listeners]) {
             try {
                 const res = callback(...args);
                 if (res instanceof Promise) {
                     res.catch((err) => {
-                        console.error(`Unhandled error in AgentSocket listener for "${eventName}":`, err);
+                        console.error(
+                            `Unhandled error in AgentSocket listener for "${eventName}":`,
+                            err,
+                        );
                     });
                 }
             } catch (err) {

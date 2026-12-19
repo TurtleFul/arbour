@@ -1,5 +1,5 @@
 <script lang="ts">
-import ApiMcp from "#lib/components/settings/ApiMcp.svelte";
+    import ApiMcp from "#lib/components/settings/ApiMcp.svelte";
 </script>
 
 <ApiMcp />

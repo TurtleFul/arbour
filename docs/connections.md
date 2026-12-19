@@ -20,10 +20,10 @@ Use the REST API for HTTP automation or the Model Context Protocol (MCP) endpoin
 3. Under **Maximum Allowed Scopes**, allow only the operations your client needs. Start with read access. Save the settings.
 4. Under **Connection Details**, copy the URL for your client. Use the client's OAuth flow, sign in to Arbour and review the requested permissions before approving.
 
-| Path | Use |
-| --- | --- |
+| Path                   | Use                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
 | `/api/v1/openapi.json` | Open in a browser to verify the API is enabled and see the operations and schemas for this installation. |
-| `/api/v1` | REST API base URL. |
-| `/mcp` | MCP server URL. |
+| `/api/v1`              | REST API base URL.                                                                                       |
+| `/mcp`                 | MCP server URL.                                                                                          |
 
 If a client connects but cannot perform an action, compare its approved scopes with **Maximum Allowed Scopes**. The global limit also applies to existing grants. Disable the integration and save if neither endpoint is needed.

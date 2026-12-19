@@ -3,14 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "./fixtures";
 
-const THEMES = [
-    "arbour",
-    "dockge",
-    "sundown",
-    "retro",
-    "unicorn",
-    "almost-one-dark",
-] as const;
+const THEMES = ["arbour", "dockge", "sundown", "retro", "unicorn", "almost-one-dark"] as const;
 
 const ROUTES = [
     {
@@ -63,7 +56,10 @@ const ROUTES = [
 const SAVE_SCREENSHOTS = process.env.ARBOUR_UI_SCREENSHOTS === "1";
 
 test.describe("Multi-theme UI contrast & layout audit", () => {
-    test("renders all routes across all 6 themes with WCAG AA contrast and intact layout", async ({ page, baseUrl }) => {
+    test("renders all routes across all 6 themes with WCAG AA contrast and intact layout", async ({
+        page,
+        baseUrl,
+    }) => {
         test.setTimeout(180_000);
 
         // Enable API & MCP so /settings/api renders all scopes, badges, warning alert, and snippets
@@ -93,7 +89,9 @@ test.describe("Multi-theme UI contrast & layout audit", () => {
                 await expect(page.locator("header").first()).toBeVisible({ timeout: 15_000 });
                 // Guard against silent logout (e.g. rate-limit kicking us to the Login page)
                 await expect(page.locator("#login-user")).not.toBeVisible();
-                await expect(page.locator(route.readySelector).first()).toBeVisible({ timeout: 15_000 });
+                await expect(page.locator(route.readySelector).first()).toBeVisible({
+                    timeout: 15_000,
+                });
                 await page.evaluate((t) => {
                     if (t === "arbour") {
                         delete document.documentElement.dataset.theme;
@@ -102,11 +100,17 @@ test.describe("Multi-theme UI contrast & layout audit", () => {
                     }
                 }, theme);
                 await page.evaluate(async () => {
-                    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+                    await new Promise<void>((resolve) =>
+                        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+                    );
                 });
 
                 if (SAVE_SCREENSHOTS) {
-                    const dir = path.resolve(process.cwd(), "test-results/theme-screenshots", theme);
+                    const dir = path.resolve(
+                        process.cwd(),
+                        "test-results/theme-screenshots",
+                        theme,
+                    );
                     fs.mkdirSync(dir, { recursive: true });
                     await page.screenshot({
                         path: path.join(dir, `${route.name}.png`),
@@ -116,21 +120,25 @@ test.describe("Multi-theme UI contrast & layout audit", () => {
 
                 // 1. axe-core WCAG 2.1 AA color-contrast check
                 const axeResults = await new AxeBuilder({ page })
-                    .withRules([ "color-contrast" ])
+                    .withRules(["color-contrast"])
                     .analyze();
 
                 for (const violation of axeResults.violations) {
                     for (const node of violation.nodes) {
                         const target = node.target.join(" ");
-                        const summary = node.failureSummary?.replace(/\s+/g, " ").trim() ?? violation.help;
-                        failures.push(`[${theme} @ ${route.path}] color-contrast: ${target} — ${summary}`);
+                        const summary =
+                            node.failureSummary?.replace(/\s+/g, " ").trim() ?? violation.help;
+                        failures.push(
+                            `[${theme} @ ${route.path}] color-contrast: ${target} — ${summary}`,
+                        );
                     }
                 }
 
                 // 2. Checkbox aspect ratio check (catches flexbox squishing)
                 const squishedCheckboxes = await page.evaluate(() => {
                     const bad: string[] = [];
-                    const inputs = document.querySelectorAll<HTMLInputElement>("input[type='checkbox']");
+                    const inputs =
+                        document.querySelectorAll<HTMLInputElement>("input[type='checkbox']");
                     for (const input of inputs) {
                         if (input.closest(".form-switch")) {
                             continue;
@@ -140,7 +148,9 @@ test.describe("Multi-theme UI contrast & layout audit", () => {
                             continue;
                         }
                         if (Math.abs(rect.width - rect.height) > 2) {
-                            bad.push(`${input.id || input.className || "checkbox"} (${rect.width.toFixed(1)}x${rect.height.toFixed(1)})`);
+                            bad.push(
+                                `${input.id || input.className || "checkbox"} (${rect.width.toFixed(1)}x${rect.height.toFixed(1)})`,
+                            );
                         }
                     }
                     return bad;
@@ -152,7 +162,9 @@ test.describe("Multi-theme UI contrast & layout audit", () => {
 
                 // 3. Horizontal overflow check
                 const overflow = await page.evaluate(() => {
-                    return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+                    return (
+                        document.documentElement.scrollWidth - document.documentElement.clientWidth
+                    );
                 });
                 if (overflow > 2) {
                     failures.push(`[${theme} @ ${route.path}] horizontal overflow: +${overflow}px`);

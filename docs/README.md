@@ -10,14 +10,14 @@ Arbour manages a Docker Compose project as a **stack**. A stack contains one or 
 
 ## Manage an installation
 
-| I want to... | Guide |
-| --- | --- |
-| Reach Arbour from another machine | [Network access](setup.md#network-access) |
-| Change a stack, stop it or remove it | [Stack actions and their effects](stacks.md#choose-a-stack-action) |
-| Update application images on a schedule | [Image updates](stacks.md#update-service-images) |
-| Back up or upgrade Arbour itself | [Maintenance](setup.md#back-up-and-upgrade-arbour) |
-| Manage another Docker machine | [Add a host](connections.md#add-a-host) |
-| Connect an automation client | [REST API and MCP](connections.md#connect-an-api-or-mcp-client) |
+| I want to...                            | Guide                                                              |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| Reach Arbour from another machine       | [Network access](setup.md#network-access)                          |
+| Change a stack, stop it or remove it    | [Stack actions and their effects](stacks.md#choose-a-stack-action) |
+| Update application images on a schedule | [Image updates](stacks.md#update-service-images)                   |
+| Back up or upgrade Arbour itself        | [Maintenance](setup.md#back-up-and-upgrade-arbour)                 |
+| Manage another Docker machine           | [Add a host](connections.md#add-a-host)                            |
+| Connect an automation client            | [REST API and MCP](connections.md#connect-an-api-or-mcp-client)    |
 
 See the [security policy](../SECURITY.md) for the deployment threat model and private reporting process. These guides follow the code in this checkout. For an older installation, select the matching [release tag](https://github.com/TurtleFul/arbour/tags) on GitHub and open `docs/` there.
 

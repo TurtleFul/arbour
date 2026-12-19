@@ -28,7 +28,7 @@ test.describe("Host maintenance & Docker resources", () => {
                 "  probe:",
                 "    image: busybox:stable",
                 `    container_name: ${containerName}`,
-                "    command: [\"sleep\", \"300\"]",
+                '    command: ["sleep", "300"]',
                 "    volumes:",
                 "      - data:/data",
                 "volumes:",
@@ -37,7 +37,7 @@ test.describe("Host maintenance & Docker resources", () => {
             ].join("\n");
             fs.writeFileSync(path.join(tmpComposeDir, "compose.yaml"), composeContent);
 
-            const up = spawnSync("docker", [ "compose", "-p", stackName, "up", "-d" ], {
+            const up = spawnSync("docker", ["compose", "-p", stackName, "up", "-d"], {
                 cwd: tmpComposeDir,
                 encoding: "utf-8",
                 timeout: 45_000,
@@ -46,7 +46,9 @@ test.describe("Host maintenance & Docker resources", () => {
 
             // 1. Open Host Maintenance (/agent) and verify tabs render live Docker resources
             await page.goto(`${baseUrl}/agent`, { waitUntil: "domcontentloaded" });
-            await expect(page.locator(".tabs .artefact-tab").first()).toBeVisible({ timeout: 15_000 });
+            await expect(page.locator(".tabs .artefact-tab").first()).toBeVisible({
+                timeout: 15_000,
+            });
 
             const tabs = page.locator(".tabs .artefact-tab");
             const tabCount = await tabs.count();
@@ -54,26 +56,49 @@ test.describe("Host maintenance & Docker resources", () => {
 
             // Click through each artefact tab and check expected test resources
             // Containers tab (verify our probe container is listed)
-            await tabs.filter({ hasText: /container/i }).first().click();
-            await expect(page.locator(".tab-content")).toContainText(containerName, { timeout: 20_000 });
+            await tabs
+                .filter({ hasText: /container/i })
+                .first()
+                .click();
+            await expect(page.locator(".tab-content")).toContainText(containerName, {
+                timeout: 20_000,
+            });
 
             // Images tab (verify busybox image is listed)
             await tabs.filter({ hasText: /image/i }).first().click();
-            await expect(page.locator(".tab-content")).toContainText("busybox", { timeout: 20_000 });
+            await expect(page.locator(".tab-content")).toContainText("busybox", {
+                timeout: 20_000,
+            });
 
             // Networks tab (verify stack default network is listed)
-            await tabs.filter({ hasText: /network/i }).first().click();
-            await expect(page.locator(".tab-content")).toContainText(`${stackName}_default`, { timeout: 20_000 });
+            await tabs
+                .filter({ hasText: /network/i })
+                .first()
+                .click();
+            await expect(page.locator(".tab-content")).toContainText(`${stackName}_default`, {
+                timeout: 20_000,
+            });
 
             // Volumes tab (verify stack volume is listed)
-            await tabs.filter({ hasText: /volume/i }).first().click();
-            await expect(page.locator(".tab-content")).toContainText(volumeName, { timeout: 20_000 });
+            await tabs
+                .filter({ hasText: /volume/i })
+                .first()
+                .click();
+            await expect(page.locator(".tab-content")).toContainText(volumeName, {
+                timeout: 20_000,
+            });
 
             // 2. Container inspect page renders details for our probe container
-            await page.goto(`${baseUrl}/inspect/${containerName}`, { waitUntil: "domcontentloaded" });
+            await page.goto(`${baseUrl}/inspect/${containerName}`, {
+                waitUntil: "domcontentloaded",
+            });
             await expect(page.locator("header").first()).toBeVisible({ timeout: 15_000 });
-            await expect(page.locator("main")).toContainText(`"/${containerName}"`, { timeout: 20_000 });
-            await expect(page.locator("main")).toContainText("\"Status\": \"running\"", { timeout: 10_000 });
+            await expect(page.locator("main")).toContainText(`"/${containerName}"`, {
+                timeout: 20_000,
+            });
+            await expect(page.locator("main")).toContainText('"Status": "running"', {
+                timeout: 10_000,
+            });
         } finally {
             fs.rmSync(tmpComposeDir, {
                 recursive: true,

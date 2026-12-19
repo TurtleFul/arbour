@@ -1,61 +1,69 @@
 <script lang="ts">
-import { t } from "svelte-i18n";
-import { socketStore } from "#lib/stores/socket.svelte";
-import { settingsStore } from "#lib/stores/settings.svelte";
-import Confirm from "#lib/components/Confirm.svelte";
-import TwoFADialog from "#lib/components/TwoFADialog.svelte";
-import type { SocketRes } from "#lib/types";
+    import { t } from "svelte-i18n";
+    import { socketStore } from "#lib/stores/socket.svelte";
+    import { settingsStore } from "#lib/stores/settings.svelte";
+    import Confirm from "#lib/components/Confirm.svelte";
+    import TwoFADialog from "#lib/components/TwoFADialog.svelte";
+    import type { SocketRes } from "#lib/types";
 
-let password = $state({
-    currentPassword: "",
-    newPassword: "",
-    repeatNewPassword: "",
-});
-
-let disableAuthPassword = $state("");
-let invalidPassword = $state(false);
-let confirmDisableAuthOpen = $state(false);
-let twoFAOpen = $state(false);
-
-function savePassword() {
-    if (password.newPassword !== password.repeatNewPassword) {
-        invalidPassword = true;
-        return;
-    }
-    invalidPassword = false;
-    socketStore.getSocket().emit("changePassword", password, (res: SocketRes) => {
-        socketStore.toastRes(res);
-        if (res.ok) {
-            password.currentPassword = "";
-            password.newPassword = "";
-            password.repeatNewPassword = "";
-        }
+    let password = $state({
+        currentPassword: "",
+        newPassword: "",
+        repeatNewPassword: "",
     });
-}
 
-function disableAuth() {
-    if (!disableAuthPassword.trim()) {
-        socketStore.toastError("Current password is required");
-        return;
+    let disableAuthPassword = $state("");
+    let invalidPassword = $state(false);
+    let confirmDisableAuthOpen = $state(false);
+    let twoFAOpen = $state(false);
+
+    function savePassword() {
+        if (password.newPassword !== password.repeatNewPassword) {
+            invalidPassword = true;
+            return;
+        }
+        invalidPassword = false;
+        socketStore.getSocket().emit("changePassword", password, (res: SocketRes) => {
+            socketStore.toastRes(res);
+            if (res.ok) {
+                password.currentPassword = "";
+                password.newPassword = "";
+                password.repeatNewPassword = "";
+            }
+        });
     }
-    const pwd = disableAuthPassword;
-    settingsStore.save((res) => {
-        if (res.ok) {
-            disableAuthPassword = "";
-            socketStore.username = null;
-            socketStore.socketIO.token = "autoLogin";
-        }
-    }, pwd, { disableAuth: true });
-}
 
-function enableAuth() {
-    settingsStore.save((res) => {
-        if (res.ok) {
-            socketStore.storage().removeItem("token");
-            location.reload();
+    function disableAuth() {
+        if (!disableAuthPassword.trim()) {
+            socketStore.toastError("Current password is required");
+            return;
         }
-    }, undefined, { disableAuth: false });
-}
+        const pwd = disableAuthPassword;
+        settingsStore.save(
+            (res) => {
+                if (res.ok) {
+                    disableAuthPassword = "";
+                    socketStore.username = null;
+                    socketStore.socketIO.token = "autoLogin";
+                }
+            },
+            pwd,
+            { disableAuth: true },
+        );
+    }
+
+    function enableAuth() {
+        settingsStore.save(
+            (res) => {
+                if (res.ok) {
+                    socketStore.storage().removeItem("token");
+                    location.reload();
+                }
+            },
+            undefined,
+            { disableAuth: false },
+        );
+    }
 </script>
 
 <div class="my-4">
@@ -69,11 +77,16 @@ function enableAuth() {
             </div>
 
             <h5 class="settings-subheading mb-3">{$t("Change Password")}</h5>
-            <form class="mb-4" onsubmit={(e) => {
-                e.preventDefault(); savePassword();
-            }}>
+            <form
+                class="mb-4"
+                onsubmit={(e) => {
+                    e.preventDefault();
+                    savePassword();
+                }}
+            >
                 <div class="mb-3">
-                    <label for="current-password" class="form-label">{$t("Current Password")}</label>
+                    <label for="current-password" class="form-label">{$t("Current Password")}</label
+                    >
                     <input
                         id="current-password"
                         class="form-control"
@@ -97,10 +110,12 @@ function enableAuth() {
                 </div>
 
                 <div class="mb-3">
-                    <label for="repeat-new-password" class="form-label">{$t("Repeat New Password")}</label>
+                    <label for="repeat-new-password" class="form-label"
+                        >{$t("Repeat New Password")}</label
+                    >
                     <input
                         id="repeat-new-password"
-                        class={[ "form-control", { "is-invalid": invalidPassword }]}
+                        class={["form-control", { "is-invalid": invalidPassword }]}
                         bind:value={password.repeatNewPassword}
                         type="password"
                         autocomplete="new-password"
@@ -167,5 +182,7 @@ function enableAuth() {
 </Confirm>
 
 <style>
-.is-invalid { border-color: var(--arbour-danger); }
+    .is-invalid {
+        border-color: var(--arbour-danger);
+    }
 </style>

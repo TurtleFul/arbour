@@ -21,14 +21,15 @@ import {
 function makePkce() {
     const verifier = crypto.randomBytes(32).toString("base64url");
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
-    return { verifier,
-        challenge };
+    return { verifier, challenge };
 }
 
 beforeEach(() => {
     const db = initDb(":memory:");
     runMigrations(db.$client);
-    db.$client.run("INSERT INTO user (id, username, password, active) VALUES (1, 'admin', 'hash', 1)");
+    db.$client.run(
+        "INSERT INTO user (id, username, password, active) VALUES (1, 'admin', 'hash', 1)",
+    );
     Settings.cacheList = {};
 });
 
@@ -77,13 +78,15 @@ describe("API & MCP Settings", () => {
         const updated = await setApiMcpSettings({
             apiMcpEnabled: true,
             apiExternalUrl: "https://arbour.homelab.local/",
-            apiAllowedScopes: [ "hosts:read", "stacks:read", "stacks:operate" ],
+            apiAllowedScopes: ["hosts:read", "stacks:read", "stacks:operate"],
         });
         expect(updated.apiMcpEnabled).toBe(true);
         expect(updated.apiExternalUrl).toBe("https://arbour.homelab.local");
-        expect(updated.apiAllowedScopes).toEqual([ "hosts:read", "stacks:read", "stacks:operate" ]);
+        expect(updated.apiAllowedScopes).toEqual(["hosts:read", "stacks:read", "stacks:operate"]);
 
-        await expect(setApiMcpSettings({ apiExternalUrl: "ftp://invalid.local" })).rejects.toThrow();
+        await expect(
+            setApiMcpSettings({ apiExternalUrl: "ftp://invalid.local" }),
+        ).rejects.toThrow();
     });
 });
 
@@ -91,12 +94,12 @@ describe("OAuth 2.1 lifecycle", () => {
     test("registers client, exchanges auth code with PKCE, verifies token, and rotates refresh token", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read", "stacks:read", "stacks:operate" ],
+            apiAllowedScopes: ["hosts:read", "stacks:read", "stacks:operate"],
         });
 
         const client = registerClient({
             clientName: "Test MCP Agent",
-            redirectUris: [ "http://127.0.0.1:9999/callback" ],
+            redirectUris: ["http://127.0.0.1:9999/callback"],
         });
         expect(client.client_id).toStartWith("arbour_cli_");
 
@@ -107,18 +110,20 @@ describe("OAuth 2.1 lifecycle", () => {
             clientId: client.client_id,
             userId: 1,
             redirectUri: "http://127.0.0.1:9999/callback",
-            approvedScopes: [ "hosts:read", "stacks:read", "stacks:delete" ],
+            approvedScopes: ["hosts:read", "stacks:read", "stacks:delete"],
             codeChallenge: challenge,
         });
-        expect(grantedScopes).toEqual([ "hosts:read", "stacks:read" ]);
+        expect(grantedScopes).toEqual(["hosts:read", "stacks:read"]);
 
         // Wrong PKCE verifier fails
-        await expect(exchangeAuthorizationCode({
-            code,
-            clientId: client.client_id,
-            redirectUri: "http://127.0.0.1:9999/callback",
-            codeVerifier: "a".repeat(48),
-        })).rejects.toBeInstanceOf(OAuthError);
+        await expect(
+            exchangeAuthorizationCode({
+                code,
+                clientId: client.client_id,
+                redirectUri: "http://127.0.0.1:9999/callback",
+                codeVerifier: "a".repeat(48),
+            }),
+        ).rejects.toBeInstanceOf(OAuthError);
 
         // Correct PKCE verifier succeeds
         const tokens = await exchangeAuthorizationCode({
@@ -131,23 +136,25 @@ describe("OAuth 2.1 lifecycle", () => {
         expect(tokens.scope).toBe("hosts:read stacks:read");
 
         // Reusing auth code fails
-        await expect(exchangeAuthorizationCode({
-            code,
-            clientId: client.client_id,
-            redirectUri: "http://127.0.0.1:9999/callback",
-            codeVerifier: verifier,
-        })).rejects.toBeInstanceOf(OAuthError);
+        await expect(
+            exchangeAuthorizationCode({
+                code,
+                clientId: client.client_id,
+                redirectUri: "http://127.0.0.1:9999/callback",
+                codeVerifier: verifier,
+            }),
+        ).rejects.toBeInstanceOf(OAuthError);
 
         // Verify access token
         const verified = await verifyAccessToken(tokens.access_token);
         expect(verified).not.toBeNull();
         expect(verified?.clientName).toBe("Test MCP Agent");
-        expect(verified?.scopes).toEqual([ "hosts:read", "stacks:read" ]);
+        expect(verified?.scopes).toEqual(["hosts:read", "stacks:read"]);
 
         // Narrowing global ceiling takes effect immediately on existing access token
-        await setApiMcpSettings({ apiAllowedScopes: [ "hosts:read" ] });
+        await setApiMcpSettings({ apiAllowedScopes: ["hosts:read"] });
         const narrowed = await verifyAccessToken(tokens.access_token);
-        expect(narrowed?.scopes).toEqual([ "hosts:read" ]);
+        expect(narrowed?.scopes).toEqual(["hosts:read"]);
 
         // Refresh token rotation
         const rotated = await refreshAccessToken({
@@ -158,10 +165,12 @@ describe("OAuth 2.1 lifecycle", () => {
         expect(rotated.refresh_token).not.toBe(tokens.refresh_token);
 
         // Replaying old refresh token triggers reuse detection and revokes grant
-        await expect(refreshAccessToken({
-            refreshToken: tokens.refresh_token,
-            clientId: client.client_id,
-        })).rejects.toBeInstanceOf(OAuthError);
+        await expect(
+            refreshAccessToken({
+                refreshToken: tokens.refresh_token,
+                clientId: client.client_id,
+            }),
+        ).rejects.toBeInstanceOf(OAuthError);
 
         // Even the newly rotated access token is now revoked
         expect(await verifyAccessToken(rotated.access_token)).toBeNull();
@@ -171,18 +180,18 @@ describe("OAuth 2.1 lifecycle", () => {
     test("revoking a grant invalidates its active tokens", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read", "stacks:read" ],
+            apiAllowedScopes: ["hosts:read", "stacks:read"],
         });
         const client = registerClient({
             clientName: "Revocable Client",
-            redirectUris: [ "http://localhost:8765/cb" ],
+            redirectUris: ["http://localhost:8765/cb"],
         });
         const { verifier, challenge } = makePkce();
         const { code } = await createAuthorizationCode({
             clientId: client.client_id,
             userId: 1,
             redirectUri: "http://localhost:8765/cb",
-            approvedScopes: [ "hosts:read" ],
+            approvedScopes: ["hosts:read"],
             codeChallenge: challenge,
         });
         const tokens = await exchangeAuthorizationCode({
@@ -203,18 +212,18 @@ describe("OAuth 2.1 lifecycle", () => {
     test("deactivating the user invalidates access and refresh tokens", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read" ],
+            apiAllowedScopes: ["hosts:read"],
         });
         const client = registerClient({
             clientName: "User Check Client",
-            redirectUris: [ "http://localhost:8765/cb" ],
+            redirectUris: ["http://localhost:8765/cb"],
         });
         const { verifier, challenge } = makePkce();
         const { code } = await createAuthorizationCode({
             clientId: client.client_id,
             userId: 1,
             redirectUri: "http://localhost:8765/cb",
-            approvedScopes: [ "hosts:read" ],
+            approvedScopes: ["hosts:read"],
             codeChallenge: challenge,
         });
         const tokens = await exchangeAuthorizationCode({
@@ -230,27 +239,29 @@ describe("OAuth 2.1 lifecycle", () => {
         getDb().$client.run("UPDATE user SET active = 0 WHERE id = 1");
 
         expect(await verifyAccessToken(tokens.access_token)).toBeNull();
-        await expect(refreshAccessToken({
-            refreshToken: tokens.refresh_token,
-            clientId: client.client_id,
-        })).rejects.toThrow(OAuthError);
+        await expect(
+            refreshAccessToken({
+                refreshToken: tokens.refresh_token,
+                clientId: client.client_id,
+            }),
+        ).rejects.toThrow(OAuthError);
     });
 
     test("concurrent refreshAccessToken calls only allow one rotation and revoke the family on collision", async () => {
         await setApiMcpSettings({
             apiMcpEnabled: true,
-            apiAllowedScopes: [ "hosts:read" ],
+            apiAllowedScopes: ["hosts:read"],
         });
         const client = registerClient({
             clientName: "Race Client",
-            redirectUris: [ "http://localhost:8765/cb" ],
+            redirectUris: ["http://localhost:8765/cb"],
         });
         const { verifier, challenge } = makePkce();
         const { code } = await createAuthorizationCode({
             clientId: client.client_id,
             userId: 1,
             redirectUri: "http://localhost:8765/cb",
-            approvedScopes: [ "hosts:read" ],
+            approvedScopes: ["hosts:read"],
             codeChallenge: challenge,
         });
         const tokens = await exchangeAuthorizationCode({
@@ -261,10 +272,8 @@ describe("OAuth 2.1 lifecycle", () => {
         });
 
         const results = await Promise.allSettled([
-            refreshAccessToken({ refreshToken: tokens.refresh_token,
-                clientId: client.client_id }),
-            refreshAccessToken({ refreshToken: tokens.refresh_token,
-                clientId: client.client_id }),
+            refreshAccessToken({ refreshToken: tokens.refresh_token, clientId: client.client_id }),
+            refreshAccessToken({ refreshToken: tokens.refresh_token, clientId: client.client_id }),
         ]);
 
         const fulfilled = results.filter((r) => r.status === "fulfilled");

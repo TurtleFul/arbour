@@ -1,124 +1,126 @@
 <script lang="ts">
-import { onMount } from "svelte";
-import { t } from "svelte-i18n";
-import { socketStore } from "#lib/stores/socket.svelte";
-import Confirm from "./Confirm.svelte";
-import { modal } from "#lib/attachments/modal";
-import type { SocketRes } from "#lib/types";
-import QRCode from "qrcode";
+    import { onMount } from "svelte";
+    import { t } from "svelte-i18n";
+    import { socketStore } from "#lib/stores/socket.svelte";
+    import Confirm from "./Confirm.svelte";
+    import { modal } from "#lib/attachments/modal";
+    import type { SocketRes } from "#lib/types";
+    import QRCode from "qrcode";
 
-let { open = $bindable(false) } : { open?: boolean } = $props();
+    let { open = $bindable(false) }: { open?: boolean } = $props();
 
-let currentPassword = $state("");
-let processing = $state(false);
-let uri = $state<string | null>(null);
-let tokenValid = $state(false);
-let tokenError = $state(false);
-let twoFAStatus = $state<boolean | null>(null);
-let token = $state("");
-let showURI = $state(false);
-let qrDataUrl = $state("");
+    let currentPassword = $state("");
+    let processing = $state(false);
+    let uri = $state<string | null>(null);
+    let tokenValid = $state(false);
+    let tokenError = $state(false);
+    let twoFAStatus = $state<boolean | null>(null);
+    let token = $state("");
+    let showURI = $state(false);
+    let qrDataUrl = $state("");
 
-let confirmEnableOpen = $state(false);
-let confirmDisableOpen = $state(false);
+    let confirmEnableOpen = $state(false);
+    let confirmDisableOpen = $state(false);
 
-$effect(() => {
-    if (!uri) {
-        return;
+    $effect(() => {
+        if (!uri) {
+            return;
+        }
+        void (async () => {
+            try {
+                qrDataUrl = await QRCode.toDataURL(uri, {
+                    color: { light: "#ffffffff" },
+                    width: 210,
+                });
+            } catch (e) {
+                console.error("Failed to render 2FA QR code", e);
+            }
+        })();
+    });
+
+    onMount(() => {
+        getStatus();
+    });
+
+    function resetState() {
+        currentPassword = "";
+        uri = null;
+        token = "";
+        tokenValid = false;
+        tokenError = false;
+        showURI = false;
+        qrDataUrl = "";
     }
-    void (async () => {
-        try {
-            qrDataUrl = await QRCode.toDataURL(uri, { color: { light: "#ffffffff" },
-                width: 210 });
-        } catch (e) {
-            console.error("Failed to render 2FA QR code", e);
-        }
-    })();
-});
 
-onMount(() => {
-    getStatus();
-});
+    function close() {
+        open = false;
+        resetState();
+    }
 
-function resetState() {
-    currentPassword = "";
-    uri = null;
-    token = "";
-    tokenValid = false;
-    tokenError = false;
-    showURI = false;
-    qrDataUrl = "";
-}
+    function getStatus() {
+        socketStore.getSocket().emit("twoFAStatus", (res: SocketRes) => {
+            if (res.ok) {
+                twoFAStatus = res.status as boolean | null;
+            } else {
+                socketStore.toastRes(res);
+            }
+        });
+    }
 
-function close() {
-    open = false;
-    resetState();
-}
+    function prepare2FA() {
+        processing = true;
+        socketStore.getSocket().emit("prepare2FA", currentPassword, (res: SocketRes) => {
+            processing = false;
+            if (res.ok) {
+                uri = res.uri as string | null;
+            } else {
+                socketStore.toastRes(res);
+            }
+        });
+    }
 
-function getStatus() {
-    socketStore.getSocket().emit("twoFAStatus", (res: SocketRes) => {
-        if (res.ok) {
-            twoFAStatus = res.status as boolean | null;
-        } else {
-            socketStore.toastRes(res);
-        }
-    });
-}
+    function verifyToken() {
+        tokenError = false;
+        socketStore.getSocket().emit("verifyToken", token, currentPassword, (res: SocketRes) => {
+            if (res.ok) {
+                tokenValid = Boolean(res.valid);
+                tokenError = !tokenValid;
+            } else {
+                tokenValid = false;
+                socketStore.toastRes(res);
+            }
+        });
+    }
 
-function prepare2FA() {
-    processing = true;
-    socketStore.getSocket().emit("prepare2FA", currentPassword, (res: SocketRes) => {
-        processing = false;
-        if (res.ok) {
-            uri = res.uri as string | null;
-        } else {
-            socketStore.toastRes(res);
-        }
-    });
-}
+    function save2FA() {
+        processing = true;
+        socketStore.getSocket().emit("save2FA", currentPassword, (res: SocketRes) => {
+            processing = false;
+            if (res.ok) {
+                socketStore.toastRes(res);
+                getStatus();
+                currentPassword = "";
+                close();
+            } else {
+                socketStore.toastRes(res);
+            }
+        });
+    }
 
-function verifyToken() {
-    tokenError = false;
-    socketStore.getSocket().emit("verifyToken", token, currentPassword, (res: SocketRes) => {
-        if (res.ok) {
-            tokenValid = Boolean(res.valid);
-            tokenError = !tokenValid;
-        } else {
-            tokenValid = false;
-            socketStore.toastRes(res);
-        }
-    });
-}
-
-function save2FA() {
-    processing = true;
-    socketStore.getSocket().emit("save2FA", currentPassword, (res: SocketRes) => {
-        processing = false;
-        if (res.ok) {
-            socketStore.toastRes(res);
-            getStatus();
-            currentPassword = "";
-            close();
-        } else {
-            socketStore.toastRes(res);
-        }
-    });
-}
-
-function disable2FA() {
-    processing = true;
-    socketStore.getSocket().emit("disable2FA", currentPassword, (res: SocketRes) => {
-        processing = false;
-        if (res.ok) {
-            socketStore.toastRes(res);
-            getStatus();
-            currentPassword = "";
-            close();
-        } else {
-            socketStore.toastRes(res);
-        }
-    });
-}
+    function disable2FA() {
+        processing = true;
+        socketStore.getSocket().emit("disable2FA", currentPassword, (res: SocketRes) => {
+            processing = false;
+            if (res.ok) {
+                socketStore.toastRes(res);
+                getStatus();
+                currentPassword = "";
+                close();
+            } else {
+                socketStore.toastRes(res);
+            }
+        });
+    }
 </script>
 
 <dialog
@@ -140,7 +142,8 @@ function disable2FA() {
                     <span class="badge bg-secondary ms-2">{$t("Inactive")}</span>
                 {/if}
             </h5>
-            <button class="btn-close" onclick={close} disabled={processing} aria-label="Close"></button>
+            <button class="btn-close" onclick={close} disabled={processing} aria-label="Close"
+            ></button>
         </div>
 
         <div class="modal-body">
@@ -151,7 +154,11 @@ function disable2FA() {
                     {/if}
                     {#if !showURI}
                         <div>
-                            <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick={() => (showURI = true)}>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary mt-2"
+                                onclick={() => (showURI = true)}
+                            >
                                 {$t("Show URI")}
                             </button>
                         </div>
@@ -161,9 +168,13 @@ function disable2FA() {
                     <p class="text-break mt-2">{uri}</p>
                 {/if}
 
-                <form class="mt-3" onsubmit={(e) => {
-                    e.preventDefault(); verifyToken();
-                }}>
+                <form
+                    class="mt-3"
+                    onsubmit={(e) => {
+                        e.preventDefault();
+                        verifyToken();
+                    }}
+                >
                     <label for="twofa-token" class="form-label">{$t("twoFAVerifyLabel")}</label>
                     <div class="input-group">
                         <input
@@ -184,18 +195,22 @@ function disable2FA() {
                     {#if tokenValid}
                         <p class="text-primary mt-2 mb-0">{$t("tokenValidSettingsMsg")}</p>
                     {:else if tokenError}
-                        <p class="text-danger mt-2 mb-0" role="alert">Invalid verification token. Please try again.</p>
+                        <p class="text-danger mt-2 mb-0" role="alert">
+                            Invalid verification token. Please try again.
+                        </p>
                     {/if}
                 </form>
             {:else}
-                <form onsubmit={(e) => {
-                    e.preventDefault();
-                    if (twoFAStatus === false) {
-                        prepare2FA();
-                    } else if (twoFAStatus === true) {
-                        confirmDisableOpen = true;
-                    }
-                }}>
+                <form
+                    onsubmit={(e) => {
+                        e.preventDefault();
+                        if (twoFAStatus === false) {
+                            prepare2FA();
+                        } else if (twoFAStatus === true) {
+                            confirmDisableOpen = true;
+                        }
+                    }}
+                >
                     <div>
                         <label for="twofa-pass" class="form-label">{$t("Current Password")}</label>
                         <input
@@ -215,11 +230,7 @@ function disable2FA() {
                     {/if}
 
                     {#if twoFAStatus === true}
-                        <button
-                            type="submit"
-                            class="btn btn-danger mt-3"
-                            disabled={processing}
-                        >
+                        <button type="submit" class="btn btn-danger mt-3" disabled={processing}>
                             {$t("Disable 2FA")}
                         </button>
                     {/if}
@@ -263,6 +274,12 @@ function disable2FA() {
 </Confirm>
 
 <style>
-dialog { max-width: 480px; width: calc(100% - 2rem); }
-.modal-title { display: flex; align-items: center; }
+    dialog {
+        max-width: 480px;
+        width: calc(100% - 2rem);
+    }
+    .modal-title {
+        display: flex;
+        align-items: center;
+    }
 </style>

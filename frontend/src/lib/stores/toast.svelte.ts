@@ -57,10 +57,7 @@ class ToastStore {
         }
 
         const id = String(++nextToastId);
-        this.items.push({ id,
-            type,
-            message,
-            persistent });
+        this.items.push({ id, type, message, persistent });
         if (!persistent) {
             this.#scheduleDismiss(id);
         }

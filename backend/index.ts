@@ -1,5 +1,11 @@
-import { ArbourServer } from "./arbour-server";
-import { log } from "./log";
+import { runHealthcheck } from "./healthcheck";
+
+if (process.argv.includes("--healthcheck")) {
+    process.exit((await runHealthcheck()) ? 0 : 1);
+}
+
+const { ArbourServer } = await import("./arbour-server");
+const { log } = await import("./log");
 
 log.info("server", "Welcome to Arbour!");
 const server = new ArbourServer();

@@ -9,18 +9,20 @@ export function logServiceEvent(
     serviceName: string,
     eventType: EventType,
     trigger: EventTrigger,
-    success?: boolean
+    success?: boolean,
 ): void {
     try {
         const db = getDb();
-        db.insert(serviceEventLog).values({
-            stackName,
-            serviceName,
-            eventType,
-            trigger,
-            timestamp: Date.now(),
-            success: success ?? null,
-        }).run();
+        db.insert(serviceEventLog)
+            .values({
+                stackName,
+                serviceName,
+                eventType,
+                trigger,
+                timestamp: Date.now(),
+                success: success ?? null,
+            })
+            .run();
     } catch (e) {
         log.error("eventLog", `Failed to log event: ${e}`);
     }
@@ -39,19 +41,21 @@ export type ServiceEventEntry = {
 export function getServiceEvents(
     stackName: string,
     serviceName: string,
-    limit = 50
+    limit = 50,
 ): ServiceEventEntry[] {
     const db = getDb();
-    const whereClause = serviceName === ""
-        ? eq(serviceEventLog.stackName, stackName)
-        : and(
-            eq(serviceEventLog.stackName, stackName),
-            or(
-                eq(serviceEventLog.serviceName, serviceName),
-                eq(serviceEventLog.serviceName, "")
-            )
-        );
-    return db.select()
+    const whereClause =
+        serviceName === ""
+            ? eq(serviceEventLog.stackName, stackName)
+            : and(
+                  eq(serviceEventLog.stackName, stackName),
+                  or(
+                      eq(serviceEventLog.serviceName, serviceName),
+                      eq(serviceEventLog.serviceName, ""),
+                  ),
+              );
+    return db
+        .select()
         .from(serviceEventLog)
         .where(whereClause)
         .orderBy(desc(serviceEventLog.timestamp))
@@ -65,10 +69,9 @@ const DEFAULT_RETENTION_DAYS = 90;
 export function pruneOldServiceEvents(retentionDays = DEFAULT_RETENTION_DAYS): number {
     try {
         const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-        const result = getDb().$client.run(
-            "DELETE FROM service_event_log WHERE timestamp < ?",
-            [ cutoff ]
-        );
+        const result = getDb().$client.run("DELETE FROM service_event_log WHERE timestamp < ?", [
+            cutoff,
+        ]);
         return result.changes;
     } catch (e) {
         log.error("eventLog", `Failed to prune old service events: ${e}`);

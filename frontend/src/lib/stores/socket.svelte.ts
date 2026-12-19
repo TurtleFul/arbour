@@ -18,13 +18,19 @@ let agentSocket: AgentSocket;
 // stack log and its fullscreen modal), so each name holds a set of consumers.
 const terminalMap = new SvelteMap<string, Set<Terminal>>();
 const terminalEndpointMap = new SvelteMap<string, string>();
-const pendingTerminalMap = new SvelteMap<string, Set<{ terminal: Terminal; chunks: (string | Uint8Array)[] }>>();
+const pendingTerminalMap = new SvelteMap<
+    string,
+    Set<{ terminal: Terminal; chunks: (string | Uint8Array)[] }>
+>();
 const terminalTransformMap = new SvelteMap<string, (data: string) => string>();
 const unboundTerminals = new WeakSet<Terminal>();
 const pendingAckCallbacks = new SvelteSet<(res: SocketRes) => void>();
 let filterRebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
-function tr(key: string, values?: Record<string, string | number | boolean | Date | null | undefined>): string {
+function tr(
+    key: string,
+    values?: Record<string, string | number | boolean | Date | null | undefined>,
+): string {
     try {
         return values ? get(t)(key, { values }) : get(t)(key);
     } catch {
@@ -96,11 +102,11 @@ class SocketStore {
     usernameFirstChar = $derived(
         typeof this.username === "string" && this.username.length >= 1
             ? this.username.charAt(0).toUpperCase()
-            : "🐬"
+            : "🐬",
     );
 
     isFrontendBackendVersionMatched = $derived(
-        !this.info.version || this.info.version === FRONTEND_VERSION
+        !this.info.version || this.info.version === FRONTEND_VERSION,
     );
 
     storage(): Storage {
@@ -158,9 +164,7 @@ class SocketStore {
     }
 
     login(username: string, password: string, token: string, callback: (res: SocketRes) => void) {
-        socket.emit("login", { username,
-            password,
-            token }, (res: SocketRes) => {
+        socket.emit("login", { username, password, token }, (res: SocketRes) => {
             if (res.tokenRequired) {
                 callback(res);
                 return;
@@ -201,10 +205,13 @@ class SocketStore {
         let msg: string;
         if (res.msgi18n) {
             if (res.msg != null && typeof res.msg === "object") {
-                const msgObj = res.msg as { key: string; values?: Record<string, string | number | boolean | Date | null | undefined> };
+                const msgObj = res.msg as {
+                    key: string;
+                    values?: Record<string, string | number | boolean | Date | null | undefined>;
+                };
                 msg = tr(msgObj.key, msgObj.values);
             } else {
-                msg = tr(res.msg as string ?? "");
+                msg = tr((res.msg as string) ?? "");
             }
         } else {
             msg = (res.msg as string) ?? "";
@@ -227,8 +234,7 @@ class SocketStore {
     bindTerminal(endpoint: string, terminalName: string, terminal: Terminal) {
         unboundTerminals.delete(terminal);
         terminalEndpointMap.set(terminalName, endpoint);
-        const pendingEntry = { terminal,
-            chunks: [] as (string | Uint8Array)[] };
+        const pendingEntry = { terminal, chunks: [] as (string | Uint8Array)[] };
         let pendingSet = pendingTerminalMap.get(terminalName);
         if (!pendingSet) {
             pendingSet = new SvelteSet();
@@ -325,13 +331,11 @@ class SocketStore {
 
     #rejoinActiveTerminals() {
         const snapshot: { endpoint: string; name: string; terminal: Terminal }[] = [];
-        for (const [ name, terminals ] of terminalMap) {
+        for (const [name, terminals] of terminalMap) {
             const ep = terminalEndpointMap.get(name) ?? "";
             for (const terminal of terminals) {
                 if (!unboundTerminals.has(terminal)) {
-                    snapshot.push({ endpoint: ep,
-                        name,
-                        terminal });
+                    snapshot.push({ endpoint: ep, name, terminal });
                 }
             }
         }
@@ -356,9 +360,11 @@ class SocketStore {
         this.socketIO.initedSocketIO = true;
 
         const env = import.meta.env.MODE;
-        const url = (env === "development" || (typeof localStorage !== "undefined" && localStorage.dev === "dev"))
-            ? location.protocol + "//" + location.hostname + ":5001"
-            : location.protocol + "//" + location.host;
+        const url =
+            env === "development" ||
+            (typeof localStorage !== "undefined" && localStorage.dev === "dev")
+                ? location.protocol + "//" + location.hostname + ":5001"
+                : location.protocol + "//" + location.host;
 
         const connectingMsgTimeout = setTimeout(() => {
             this.socketIO.connecting = true;
@@ -400,14 +406,15 @@ class SocketStore {
 
         socket.on("disconnect", () => {
             console.log("disconnect");
-            this.socketIO.connectionErrorMsg = tr("Lost connection to the socket server. Reconnecting...");
+            this.socketIO.connectionErrorMsg = tr(
+                "Lost connection to the socket server. Reconnecting...",
+            );
             this.socketIO.connected = false;
             this.agentStatusList[""] = "offline";
             pendingTerminalMap.clear();
             // Settle any in-flight acks so UI loading states don't stay stuck forever
-            for (const cb of [ ...pendingAckCallbacks ]) {
-                cb({ ok: false,
-                    msg: tr("Lost connection to the socket server. Reconnecting...") });
+            for (const cb of [...pendingAckCallbacks]) {
+                cb({ ok: false, msg: tr("Lost connection to the socket server. Reconnecting...") });
             }
         });
 
@@ -477,7 +484,10 @@ class SocketStore {
                 if (!this.allAgentStackList[endpoint]) {
                     this.allAgentStackList[endpoint] = { stackList: {} };
                 }
-                this.allAgentStackList[endpoint].stackList = res.stackList as Record<string, SimpleStackData>;
+                this.allAgentStackList[endpoint].stackList = res.stackList as Record<
+                    string,
+                    SimpleStackData
+                >;
             }
             this.#scheduleFilterRebuild();
         });
@@ -494,7 +504,8 @@ class SocketStore {
                 if (!this.allAgentStackList[endpoint]) {
                     this.allAgentStackList[endpoint] = { stackList: {} };
                 }
-                this.allAgentStackList[endpoint].stackList[res.stackName as string] = res.stackData as SimpleStackData;
+                this.allAgentStackList[endpoint].stackList[res.stackName as string] =
+                    res.stackData as SimpleStackData;
             }
             this.#scheduleFilterRebuild();
         });
@@ -546,16 +557,21 @@ class SocketStore {
             }
 
             this.stackFilter.agents.options = Object.fromEntries(
-                [ ...agents ]
-                    .map((a) => [ this.getAgentName(a), a ])
-                    .sort((a1, a2) => a1[0].localeCompare(a2[0]))
+                [...agents]
+                    .map((a) => [this.getAgentName(a), a])
+                    .sort((a1, a2) => a1[0].localeCompare(a2[0])),
             );
 
             this.stackFilter.status.options = Object.fromEntries(
-                StackStatusInfo.ALL.filter((i) => status.has(i.label)).map((i) => [ i.label, i.label ])
+                StackStatusInfo.ALL.filter((i) => status.has(i.label)).map((i) => [
+                    i.label,
+                    i.label,
+                ]),
             );
 
-            this.stackFilter.attributes.options = { imageUpdatesAvailable: "imageUpdatesAvailable" };
+            this.stackFilter.attributes.options = {
+                imageUpdatesAvailable: "imageUpdatesAvailable",
+            };
             this.notifyStackFilterChanged();
         }, 500);
     }

@@ -13,7 +13,9 @@ test.describe("Settings & API/MCP persistence", () => {
         await page.locator("button[type='submit']").click();
 
         await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(page.locator("#primaryHostname")).toHaveValue("arbour-e2e.local", { timeout: 15_000 });
+        await expect(page.locator("#primaryHostname")).toHaveValue("arbour-e2e.local", {
+            timeout: 15_000,
+        });
 
         // Reset primaryHostname cleanly
         await page.locator("#primaryHostname").fill("");
@@ -24,9 +26,11 @@ test.describe("Settings & API/MCP persistence", () => {
         const themeSelect = page.locator("#color-theme");
         await expect(themeSelect).toBeVisible({ timeout: 15_000 });
         await themeSelect.selectOption("dockge");
-        await expect.poll(async () => {
-            return await page.evaluate(() => document.body.dataset.theme);
-        }).toBe("dockge");
+        await expect
+            .poll(async () => {
+                return await page.evaluate(() => document.body.dataset.theme);
+            })
+            .toBe("dockge");
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(page.locator("#color-theme")).toHaveValue("dockge", { timeout: 15_000 });

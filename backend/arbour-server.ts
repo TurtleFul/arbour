@@ -36,7 +36,6 @@ import path from "path";
 import { TerminalSocketHandler } from "./agent-socket-handlers/terminal-socket-handler";
 import { Terminal } from "./terminal";
 import { Stack } from "./stack";
-import { Cron } from "croner";
 import gracefulShutdown from "http-graceful-shutdown";
 import { User } from "./models/user";
 import { exec } from "./spawn";
@@ -51,37 +50,29 @@ import { StackAutoUpdateSocketHandler } from "./agent-socket-handlers/stack-auto
 import { StackAutoUpdateManager } from "./stack-auto-update-manager";
 
 export class ArbourServer {
-    app : Express;
-    httpServer : http.Server;
-    packageJSON : PackageJson;
-    io : socketIO.Server;
-    config : Config;
-    indexHTML : string = "";
+    app: Express;
+    httpServer: http.Server;
+    packageJSON: PackageJson;
+    io: socketIO.Server;
+    config: Config;
+    indexHTML: string = "";
 
     /**
      * List of express routers
      */
-    routerList : Router[] = [
-        new MainRouter(),
-        new OAuthRouter(),
-        new ApiRouter(),
-        new McpRouter(),
-    ];
+    routerList: Router[] = [new MainRouter(), new OAuthRouter(), new ApiRouter(), new McpRouter()];
 
     /**
      * List of socket handlers (no agent support)
      */
-    socketHandlerList : SocketHandler[] = [
-        new MainSocketHandler(),
-        new ManageAgentSocketHandler()
-    ];
+    socketHandlerList: SocketHandler[] = [new MainSocketHandler(), new ManageAgentSocketHandler()];
 
     agentProxySocketHandler = new AgentProxySocketHandler();
 
     /**
      * List of socket handlers (support agent)
      */
-    agentSocketHandlerList : AgentSocketHandler[] = [
+    agentSocketHandlerList: AgentSocketHandler[] = [
         new DockerSocketHandler(),
         new TerminalSocketHandler(),
         new AgentMaintenanceSocketHandler(),
@@ -98,16 +89,17 @@ export class ArbourServer {
      */
     needSetup = false;
 
-    jwtSecret : string = "";
+    jwtSecret: string = "";
 
-    stacksDir : string = "";
+    stacksDir: string = "";
 
     private _stackListHash = "";
     private _networkListCache: string[] | null = null;
     private _networkListCacheExpiry = 0;
-    private stackListCron? : Cron;
-    private stackDataTimer? : ReturnType<typeof setTimeout>;
-    private imageUpdateTimer? : ReturnType<typeof setTimeout>;
+    private stackListSyncTimer?: ReturnType<typeof setInterval>;
+    private stackListSyncInFlight = false;
+    private stackDataTimer?: ReturnType<typeof setTimeout>;
+    private imageUpdateTimer?: ReturnType<typeof setTimeout>;
     private shuttingDown = false;
 
     /**
@@ -115,9 +107,11 @@ export class ArbourServer {
      */
     constructor() {
         // Catch unexpected errors here
-        let unexpectedErrorHandler = (error : unknown) => {
+        let unexpectedErrorHandler = (error: unknown) => {
             console.trace(error);
-            console.error("If you keep encountering errors, please report to https://github.com/turtleful/arbour");
+            console.error(
+                "If you keep encountering errors, please report to https://github.com/turtleful/arbour",
+            );
         };
         process.addListener("unhandledRejection", unexpectedErrorHandler);
         process.addListener("uncaughtException", unexpectedErrorHandler);
@@ -171,7 +165,7 @@ export class ArbourServer {
                 type: Boolean,
                 optional: true,
                 defaultValue: false,
-            }
+            },
         });
 
         this.config = args as Config;
@@ -179,12 +173,14 @@ export class ArbourServer {
         // Load from environment variables or default values if args are not set
         this.config.sslKey = args.sslKey || process.env.ARBOUR_SSL_KEY || undefined;
         this.config.sslCert = args.sslCert || process.env.ARBOUR_SSL_CERT || undefined;
-        this.config.sslKeyPassphrase = args.sslKeyPassphrase || process.env.ARBOUR_SSL_KEY_PASSPHRASE || undefined;
+        this.config.sslKeyPassphrase =
+            args.sslKeyPassphrase || process.env.ARBOUR_SSL_KEY_PASSPHRASE || undefined;
         this.config.port = args.port || Number(process.env.ARBOUR_PORT) || 5001;
         this.config.hostname = args.hostname || process.env.ARBOUR_HOSTNAME || undefined;
         this.config.dataDir = args.dataDir || process.env.ARBOUR_DATA_DIR || "./data/";
         this.config.stacksDir = args.stacksDir || process.env.ARBOUR_STACKS_DIR || defaultStacksDir;
-        this.config.enableConsole = args.enableConsole || process.env.ARBOUR_ENABLE_CONSOLE === "true" || false;
+        this.config.enableConsole =
+            args.enableConsole || process.env.ARBOUR_ENABLE_CONSOLE === "true" || false;
         this.stacksDir = this.config.stacksDir;
 
         log.debug("server", this.config);
@@ -196,7 +192,10 @@ export class ArbourServer {
         } catch (e) {
             // "dist/index.html" is not necessary for development
             if (process.env.NODE_ENV !== "development") {
-                log.error("server", "Error: Cannot find 'frontend-dist/index.html', did you install correctly?");
+                log.error(
+                    "server",
+                    "Error: Cannot find 'frontend-dist/index.html', did you install correctly?",
+                );
                 process.exit(1);
             }
         }
@@ -207,11 +206,14 @@ export class ArbourServer {
         // Create HTTP server
         if (this.config.sslKey && this.config.sslCert) {
             log.info("server", "Server Type: HTTPS");
-            this.httpServer = https.createServer({
-                key: fs.readFileSync(this.config.sslKey),
-                cert: fs.readFileSync(this.config.sslCert),
-                passphrase: this.config.sslKeyPassphrase,
-            }, this.app);
+            this.httpServer = https.createServer(
+                {
+                    key: fs.readFileSync(this.config.sslKey),
+                    cert: fs.readFileSync(this.config.sslCert),
+                    passphrase: this.config.sslKeyPassphrase,
+                },
+                this.app,
+            );
         } else {
             log.info("server", "Server Type: HTTP");
             this.httpServer = http.createServer(this.app);
@@ -223,9 +225,12 @@ export class ArbourServer {
         }
 
         // Static files
-        this.app.use("/", expressStaticGzip("frontend-dist", {
-            enableBrotli: true,
-        }));
+        this.app.use(
+            "/",
+            expressStaticGzip("frontend-dist", {
+                enableBrotli: true,
+            }),
+        );
 
         // Universal Route Handler, must be at the end of all express routes.
         this.app.get("*all", async (_request, response) => {
@@ -260,12 +265,18 @@ export class ArbourServer {
 
                             if (host !== originURL.host) {
                                 isOriginValid = false;
-                                log.error("auth", `Origin (${origin}) does not match host (${host}), IP: ${req.socket.remoteAddress}`);
+                                log.error(
+                                    "auth",
+                                    `Origin (${origin}) does not match host (${host}), IP: ${req.socket.remoteAddress}`,
+                                );
                             }
                         } catch (e) {
                             // Invalid origin url, probably not from browser
                             isOriginValid = false;
-                            log.error("auth", `Invalid origin url (${origin}), IP: ${req.socket.remoteAddress}`);
+                            log.error(
+                                "auth",
+                                `Invalid origin url (${origin}), IP: ${req.socket.remoteAddress}`,
+                            );
                         }
                     } else {
                         log.info("auth", `Origin is not set, IP: ${req.socket.remoteAddress}`);
@@ -275,29 +286,32 @@ export class ArbourServer {
                 }
 
                 callback(null, isOriginValid);
-            }
+            },
         });
 
         this.io.on("connection", async (socket: Socket) => {
             let arbourSocket = socket as ArbourSocket;
             arbourSocket.instanceManager = new AgentManager(arbourSocket);
-            arbourSocket.emitAgent = (event : string, ...args : unknown[]) => {
+            arbourSocket.emitAgent = (event: string, ...args: unknown[]) => {
                 let obj = args[0];
-                if (obj !== null && typeof(obj) === "object") {
+                if (obj !== null && typeof obj === "object") {
                     let obj2 = obj as LooseObject;
                     obj2.endpoint = arbourSocket.endpoint;
                 }
                 arbourSocket.emit("agent", event, ...args);
             };
 
-            if (typeof(socket.request.headers.endpoint) === "string") {
+            if (typeof socket.request.headers.endpoint === "string") {
                 arbourSocket.endpoint = socket.request.headers.endpoint;
             } else {
                 arbourSocket.endpoint = "";
             }
 
             if (arbourSocket.endpoint) {
-                log.info("server", "Socket connected (agent), as endpoint " + arbourSocket.endpoint);
+                log.info(
+                    "server",
+                    "Socket connected (agent), as endpoint " + arbourSocket.endpoint,
+                );
             } else {
                 log.info("server", "Socket connected (direct)");
             }
@@ -346,12 +360,9 @@ export class ArbourServer {
                 log.info("server", "Socket disconnected!");
                 arbourSocket.instanceManager.disconnectAll();
             });
-
         });
 
-        this.io.on("disconnect", () => {
-
-        });
+        this.io.on("disconnect", () => {});
 
         /**
         if (isDev) {
@@ -362,7 +373,7 @@ export class ArbourServer {
         */
     }
 
-    async afterLogin(socket : ArbourSocket, user : User) {
+    async afterLogin(socket: ArbourSocket, user: User) {
         socket.userID = user.id;
         socket.join(user.id.toString());
 
@@ -399,12 +410,20 @@ export class ArbourServer {
 
         // First time setup if needed
         const db = getDb();
-        let jwtSecretRow = db.select().from(settingTable).where(eq(settingTable.key, "jwtSecret")).get();
+        let jwtSecretRow = db
+            .select()
+            .from(settingTable)
+            .where(eq(settingTable.key, "jwtSecret"))
+            .get();
 
         if (!jwtSecretRow) {
             log.info("server", "JWT secret is not found, generate one.");
             await this.initJWTSecret();
-            jwtSecretRow = db.select().from(settingTable).where(eq(settingTable.key, "jwtSecret")).get()!;
+            jwtSecretRow = db
+                .select()
+                .from(settingTable)
+                .where(eq(settingTable.key, "jwtSecret"))
+                .get()!;
             log.info("server", "Stored JWT secret into database");
         } else {
             if (jwtSecretRow.type !== "internal") {
@@ -418,7 +437,9 @@ export class ArbourServer {
 
         this.jwtSecret = jwtSecretRow.value ?? "";
 
-        const userCount = db.$client.query("SELECT COUNT(id) as count FROM user").get() as { count: number };
+        const userCount = db.$client.query("SELECT COUNT(id) as count FROM user").get() as {
+            count: number;
+        };
 
         log.debug("server", "User count: " + userCount.count);
 
@@ -431,21 +452,26 @@ export class ArbourServer {
         // Listen
         this.httpServer.listen(this.config.port, this.config.hostname, () => {
             if (this.config.hostname) {
-                log.info( "server", `Listening on ${this.config.hostname}:${this.config.port}`);
+                log.info("server", `Listening on ${this.config.hostname}:${this.config.port}`);
             } else {
                 log.info("server", `Listening on ${this.config.port}`);
             }
 
             // Safety-net sync every 30 seconds — skipped automatically when nothing changed
-            this.stackListCron = new Cron("*/30 * * * * *", {
-                protect: true,
-            }, async () => {
+            this.stackListSyncTimer = setInterval(async () => {
+                if (this.stackListSyncInFlight) {
+                    return;
+                }
+                this.stackListSyncInFlight = true;
                 try {
                     await this.sendStackList(true);
                 } catch (e) {
                     log.error("server", "Periodic stack list sync failed: " + e);
+                } finally {
+                    this.stackListSyncInFlight = false;
                 }
-            });
+            }, 30_000);
+            this.stackListSyncTimer.unref?.();
 
             checkVersion.startInterval();
 
@@ -458,27 +484,23 @@ export class ArbourServer {
                 () => {
                     this.updateStackData(5 * 60 * 1000);
                 },
-                5 * 60 * 1000
+                5 * 60 * 1000,
             );
 
             // Start first ImageUpdateCheck 1 min. after startup, and then every 6 hours
-            this.imageUpdateTimer = setTimeout(
-                () => {
-                    this.updateAvailableStackImageUpdates(6 * 60 * 60 * 1000);
-                },
-                60 * 1000
-            );
+            this.imageUpdateTimer = setTimeout(() => {
+                this.updateAvailableStackImageUpdates(6 * 60 * 60 * 1000);
+            }, 60 * 1000);
         });
 
         gracefulShutdown(this.httpServer, {
             signals: "SIGINT SIGTERM",
-            timeout: 30000,                   // timeout: 30 secs
-            development: false,               // not in dev mode
-            forceExit: true,                  // triggers process.exit() at the end of shutdown process
-            onShutdown: (signal) => this.shutdownFunction(signal),     // shutdown function (async) - e.g. for cleanup DB, ...
-            finally: () => this.finalFunction(),            // finally function (sync) - e.g. for logging
+            timeout: 30000, // timeout: 30 secs
+            development: false, // not in dev mode
+            forceExit: true, // triggers process.exit() at the end of shutdown process
+            onShutdown: (signal) => this.shutdownFunction(signal), // shutdown function (async) - e.g. for cleanup DB, ...
+            finally: () => this.finalFunction(), // finally function (sync) - e.g. for logging
         });
-
     }
 
     /**
@@ -487,7 +509,7 @@ export class ArbourServer {
      * @param hideVersion Should we hide the version information in the response?
      * @returns
      */
-    async sendInfo(socket : Socket, hideVersion = false) {
+    async sendInfo(socket: Socket, hideVersion = false) {
         let versionProperty;
         let latestVersionProperty;
         let isContainer;
@@ -495,7 +517,7 @@ export class ArbourServer {
         if (!hideVersion) {
             versionProperty = packageJSON.version;
             latestVersionProperty = checkVersion.latestVersion;
-            isContainer = (process.env.ARBOUR_IS_CONTAINER === "1");
+            isContainer = process.env.ARBOUR_IS_CONTAINER === "1";
         }
 
         socket.emit("info", {
@@ -513,7 +535,7 @@ export class ArbourServer {
      * @param {Socket} socket Socket to query
      * @returns IP of client
      */
-    async getClientIP(socket : Socket) : Promise<string> {
+    async getClientIP(socket: Socket): Promise<string> {
         let clientIP = socket.client.conn.remoteAddress;
 
         if (clientIP === undefined) {
@@ -597,7 +619,7 @@ export class ArbourServer {
      * @returns {void}
      * @throws The timezone is invalid
      */
-    checkTimezone(timezone : string) {
+    checkTimezone(timezone: string) {
         try {
             dayjs.utc("2013-11-18 11:55").tz(timezone).format();
         } catch (e) {
@@ -609,7 +631,7 @@ export class ArbourServer {
      * Initialize the data directory
      */
     initDataDir() {
-        if (! fs.existsSync(this.config.dataDir)) {
+        if (!fs.existsSync(this.config.dataDir)) {
             fs.mkdirSync(this.config.dataDir, { recursive: true });
         }
 
@@ -632,22 +654,20 @@ export class ArbourServer {
     async initJWTSecret(): Promise<void> {
         const db = getDb();
         const secret = await generatePasswordHash(genSecret());
-        const existing = db.select({ id: settingTable.id })
+        const existing = db
+            .select({ id: settingTable.id })
             .from(settingTable)
             .where(eq(settingTable.key, "jwtSecret"))
             .get();
 
         if (existing) {
             db.update(settingTable)
-                .set({ value: secret,
-                    type: "internal" })
+                .set({ value: secret, type: "internal" })
                 .where(eq(settingTable.key, "jwtSecret"))
                 .run();
         } else {
             db.insert(settingTable)
-                .values({ key: "jwtSecret",
-                    value: secret,
-                    type: "internal" })
+                .values({ key: "jwtSecret", value: secret, type: "internal" })
                 .run();
         }
     }
@@ -661,7 +681,7 @@ export class ArbourServer {
 
         this.imageCheckPromise = (async () => {
             const stackList = await Stack.getStackList(this, true);
-            const managed = [ ...stackList.values() ].filter((s) => s.isManagedByArbour);
+            const managed = [...stackList.values()].filter((s) => s.isManagedByArbour);
             const CONCURRENCY = 4;
             let idx = 0;
 
@@ -674,7 +694,7 @@ export class ArbourServer {
             };
 
             await Promise.all(
-                Array.from({ length: Math.min(CONCURRENCY, managed.length) }, () => worker())
+                Array.from({ length: Math.min(CONCURRENCY, managed.length) }, () => worker()),
             );
             this.sendStackList();
             log.info("checkImageUpdates", "Check for image updates finished.");
@@ -692,12 +712,9 @@ export class ArbourServer {
             log.error("checkImageUpdates", "Periodic image update check failed: " + e);
         } finally {
             if (!this.shuttingDown) {
-                this.imageUpdateTimer = setTimeout(
-                    () => {
-                        this.updateAvailableStackImageUpdates(updatePeriod);
-                    },
-                    updatePeriod
-                );
+                this.imageUpdateTimer = setTimeout(() => {
+                    this.updateAvailableStackImageUpdates(updatePeriod);
+                }, updatePeriod);
             }
         }
     }
@@ -715,12 +732,9 @@ export class ArbourServer {
             log.error("updateStackData", "Periodic stack data update failed: " + e);
         } finally {
             if (!this.shuttingDown) {
-                this.stackDataTimer = setTimeout(
-                    () => {
-                        this.updateStackData(updatePeriod);
-                    },
-                    updatePeriod
-                );
+                this.stackDataTimer = setTimeout(() => {
+                    this.updateStackData(updatePeriod);
+                }, updatePeriod);
             }
         }
     }
@@ -730,8 +744,8 @@ export class ArbourServer {
      * @param useCache
      */
     async sendStackList(useCache = false) {
-        const socketList = [ ...this.io.sockets.sockets.values() ];
-        const hasLoggedInUser = socketList.some(s => (s as ArbourSocket).userID);
+        const socketList = [...this.io.sockets.sockets.values()];
+        const hasLoggedInUser = socketList.some((s) => (s as ArbourSocket).userID);
 
         if (!hasLoggedInUser) {
             return;
@@ -742,7 +756,7 @@ export class ArbourServer {
         // Skip broadcast when called from cron and nothing changed
         if (useCache) {
             const hash = Array.from(stackList.entries())
-                .map(([ name, stack ]) => `${name}:${stack.status}`)
+                .map(([name, stack]) => `${name}:${stack.status}`)
                 .sort()
                 .join(",");
             if (hash === this._stackListHash) {
@@ -756,10 +770,17 @@ export class ArbourServer {
 
             if (arbourSocket.userID) {
                 const map = new Map<string, object>();
-                for (const [ stackName, stack ] of stackList) {
+                for (const [stackName, stack] of stackList) {
                     map.set(stackName, stack.getSimpleData(arbourSocket.endpoint));
                 }
-                log.debug("server", "Send stack list to user: " + arbourSocket.id + " (" + arbourSocket.endpoint + ")");
+                log.debug(
+                    "server",
+                    "Send stack list to user: " +
+                        arbourSocket.id +
+                        " (" +
+                        arbourSocket.endpoint +
+                        ")",
+                );
                 arbourSocket.emitAgent("stackList", {
                     ok: true,
                     stackList: Object.fromEntries(map),
@@ -799,29 +820,32 @@ export class ArbourServer {
         this.emitStack(stack);
     }
 
-    async getDockerNetworkList() : Promise<string[]> {
+    async getDockerNetworkList(): Promise<string[]> {
         const now = Date.now();
         if (this._networkListCache && now < this._networkListCacheExpiry) {
             return this._networkListCache;
         }
 
-        let res = await exec("docker", [ "network", "ls", "--format", "{{.Name}}" ]);
+        let res = await exec("docker", ["network", "ls", "--format", "{{.Name}}"]);
 
         if (!res.stdout) {
             return [];
         }
 
-        let list = res.stdout.split("\n").filter((item: string) => item !== "").sort((a: string, b: string) => a.localeCompare(b));
+        let list = res.stdout
+            .split("\n")
+            .filter((item: string) => item !== "")
+            .sort((a: string, b: string) => a.localeCompare(b));
 
         this._networkListCache = list;
         this._networkListCacheExpiry = now + 60_000;
         return list;
     }
 
-    async getContainerInspectData(containerName : string): Promise<string> {
+    async getContainerInspectData(containerName: string): Promise<string> {
         assertSafeDockerArg(containerName, "containerName");
         try {
-            let res = await exec("docker", [ "inspect", "--format", "json", containerName ]);
+            let res = await exec("docker", ["inspect", "--format", "json", containerName]);
 
             if (res.stdout) {
                 return res.stdout;
@@ -842,12 +866,14 @@ export class ArbourServer {
      * Stops all monitors and closes the database connection.
      * @param signal The signal that triggered this function to be called.
      */
-    async shutdownFunction(signal : string | undefined) {
+    async shutdownFunction(signal: string | undefined) {
         this.shuttingDown = true;
         log.info("server", "Shutdown requested");
         log.info("server", "Called signal: " + signal);
 
-        this.stackListCron?.stop();
+        if (this.stackListSyncTimer) {
+            clearInterval(this.stackListSyncTimer);
+        }
         if (this.stackDataTimer) {
             clearTimeout(this.stackDataTimer);
         }
@@ -877,16 +903,14 @@ export class ArbourServer {
      * @param {string} userID
      * @param {string?} currentSocketID
      */
-    disconnectAllSocketClients(userID: number | undefined, currentSocketID? : string) {
+    disconnectAllSocketClients(userID: number | undefined, currentSocketID?: string) {
         for (const rawSocket of this.io.sockets.sockets.values()) {
             let socket = rawSocket as ArbourSocket;
             if ((!userID || socket.userID === userID) && socket.id !== currentSocketID) {
                 try {
                     socket.emit("refresh");
                     socket.disconnect();
-                } catch (e) {
-
-                }
+                } catch (e) {}
             }
         }
     }
@@ -900,5 +924,4 @@ export class ArbourServer {
         const host = this.config.hostname || "localhost";
         return `${protocol}://${host}:${this.config.port}`;
     }
-
 }

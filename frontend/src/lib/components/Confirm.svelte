@@ -1,49 +1,49 @@
 <script lang="ts">
-import type { Snippet } from "svelte";
-import { t } from "svelte-i18n";
-import { modal } from "#lib/attachments/modal";
+    import type { Snippet } from "svelte";
+    import { t } from "svelte-i18n";
+    import { modal } from "#lib/attachments/modal";
 
-let {
-    open = $bindable(false),
-    title = "",
-    yesText = "",
-    noText = "",
-    btnStyle = "btn-primary",
-    onyes,
-    onno,
-    children,
-} : {
-    open?: boolean;
-    title?: string;
-    yesText?: string;
-    noText?: string;
-    btnStyle?: string;
-    onyes?: () => void;
-    onno?: () => void;
-    children?: Snippet;
-} = $props();
+    let {
+        open = $bindable(false),
+        title = "",
+        yesText = "",
+        noText = "",
+        btnStyle = "btn-primary",
+        onyes,
+        onno,
+        children,
+    }: {
+        open?: boolean;
+        title?: string;
+        yesText?: string;
+        noText?: string;
+        btnStyle?: string;
+        onyes?: () => void;
+        onno?: () => void;
+        children?: Snippet;
+    } = $props();
 
-let handledClose = false;
+    let handledClose = false;
 
-function yes() {
-    handledClose = true;
-    open = false;
-    onyes?.();
-}
+    function yes() {
+        handledClose = true;
+        open = false;
+        onyes?.();
+    }
 
-function no() {
-    handledClose = true;
-    open = false;
-    onno?.();
-}
-
-function handleNativeClose() {
-    open = false;
-    if (!handledClose) {
+    function no() {
+        handledClose = true;
+        open = false;
         onno?.();
     }
-    handledClose = false;
-}
+
+    function handleNativeClose() {
+        open = false;
+        if (!handledClose) {
+            onno?.();
+        }
+        handledClose = false;
+    }
 </script>
 
 <dialog
@@ -75,5 +75,8 @@ function handleNativeClose() {
 </dialog>
 
 <style>
-dialog { max-width: 500px; width: calc(100% - 2rem); }
+    dialog {
+        max-width: 500px;
+        width: calc(100% - 2rem);
+    }
 </style>

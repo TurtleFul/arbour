@@ -14,21 +14,11 @@ import migration0004 from "./db/migrations/0004_indexes.sql" with { type: "text"
 import { pruneOldServiceEvents } from "./service-event-logger";
 
 const MIGRATIONS: { version: number; name: string; sql: string }[] = [
-    { version: 0,
-        name: "0000_baseline",
-        sql: migration0000 },
-    { version: 1,
-        name: "0001_stack_auto_update",
-        sql: migration0001 },
-    { version: 2,
-        name: "0002_service_event_log",
-        sql: migration0002 },
-    { version: 3,
-        name: "0003_api_oauth",
-        sql: migration0003 },
-    { version: 4,
-        name: "0004_indexes",
-        sql: migration0004 },
+    { version: 0, name: "0000_baseline", sql: migration0000 },
+    { version: 1, name: "0001_stack_auto_update", sql: migration0001 },
+    { version: 2, name: "0002_service_event_log", sql: migration0002 },
+    { version: 3, name: "0003_api_oauth", sql: migration0003 },
+    { version: 4, name: "0004_indexes", sql: migration0004 },
 ];
 
 interface DBConfig {
@@ -76,7 +66,10 @@ export class Database {
             }
             const config: DBConfig = { type: "sqlite" };
             fs.mkdirSync(dataDir, { recursive: true });
-            const tmpPath = path.join(dataDir, `.db-config.json.${crypto.randomBytes(6).toString("hex")}.tmp`);
+            const tmpPath = path.join(
+                dataDir,
+                `.db-config.json.${crypto.randomBytes(6).toString("hex")}.tmp`,
+            );
             try {
                 fs.writeFileSync(tmpPath, JSON.stringify(config, null, 4), "utf-8");
                 fs.renameSync(tmpPath, configPath);
@@ -112,7 +105,9 @@ export class Database {
                     applied_at INTEGER NOT NULL
                 )
             `);
-            const appliedRows = db.$client.query("SELECT version FROM _migrations").all() as { version: number }[];
+            const appliedRows = db.$client.query("SELECT version FROM _migrations").all() as {
+                version: number;
+            }[];
             const applied = new Set(appliedRows.map((r) => r.version));
 
             for (const migration of MIGRATIONS) {
@@ -124,7 +119,7 @@ export class Database {
                     db.$client.exec(migration.sql);
                     db.$client.run(
                         "INSERT INTO _migrations (version, name, applied_at) VALUES (?, ?, ?)",
-                        [ migration.version, migration.name, Date.now() ]
+                        [migration.version, migration.name, Date.now()],
                     );
                     db.$client.exec("COMMIT");
                 } catch (err) {
@@ -149,9 +144,27 @@ export class Database {
         db.$client.run("PRAGMA auto_vacuum = INCREMENTAL");
         db.$client.run("PRAGMA synchronous = NORMAL");
 
-        log.debug("db", "SQLite journal_mode: " + (db.$client.query("PRAGMA journal_mode").get() as Record<string, string>)["journal_mode"]);
-        log.debug("db", "SQLite cache_size:   " + (db.$client.query("PRAGMA cache_size").get() as Record<string, number>)["cache_size"]);
-        log.debug("db", "SQLite Version: " + (db.$client.query("SELECT sqlite_version()").get() as Record<string, string>)["sqlite_version()"]);
+        log.debug(
+            "db",
+            "SQLite journal_mode: " +
+                (db.$client.query("PRAGMA journal_mode").get() as Record<string, string>)[
+                    "journal_mode"
+                ],
+        );
+        log.debug(
+            "db",
+            "SQLite cache_size:   " +
+                (db.$client.query("PRAGMA cache_size").get() as Record<string, number>)[
+                    "cache_size"
+                ],
+        );
+        log.debug(
+            "db",
+            "SQLite Version: " +
+                (db.$client.query("SELECT sqlite_version()").get() as Record<string, string>)[
+                    "sqlite_version()"
+                ],
+        );
     }
 
     static async close() {

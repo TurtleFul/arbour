@@ -31,8 +31,7 @@ describe("KumaRateLimiter — pass()", () => {
         });
 
         expect(result).toBe(false);
-        expect(callbackPayload).toMatchObject({ ok: false,
-            msg: "rate limited" });
+        expect(callbackPayload).toMatchObject({ ok: false, msg: "rate limited" });
     });
 
     test("does not call callback when request is allowed", async () => {

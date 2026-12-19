@@ -1,8 +1,8 @@
 {
-  "name": "arbour",
-  "engineVersion": "v0.21.0",
-  "sdk": {
-    "source": "typescript"
-  },
-  "source": ".dagger"
+    "name": "arbour",
+    "engineVersion": "v0.21.0",
+    "sdk": {
+        "source": "typescript"
+    },
+    "source": ".dagger"
 }

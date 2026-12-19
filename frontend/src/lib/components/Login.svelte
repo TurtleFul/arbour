@@ -1,48 +1,52 @@
 <script lang="ts">
-import { onMount, onDestroy } from "svelte";
-import { t } from "svelte-i18n";
-import { socketStore } from "#lib/stores/socket.svelte";
-import type { SocketRes } from "#lib/types";
+    import { onMount, onDestroy } from "svelte";
+    import { t } from "svelte-i18n";
+    import { socketStore } from "#lib/stores/socket.svelte";
+    import type { SocketRes } from "#lib/types";
 
-let username = $state("");
-let password = $state("");
-let token = $state("");
-let processing = $state(false);
-let tokenRequired = $state(false);
-let res = $state<SocketRes | null>(null);
-let otpInputEl = $state<HTMLInputElement | undefined>(undefined);
+    let username = $state("");
+    let password = $state("");
+    let token = $state("");
+    let processing = $state(false);
+    let tokenRequired = $state(false);
+    let res = $state<SocketRes | null>(null);
+    let otpInputEl = $state<HTMLInputElement | undefined>(undefined);
 
-$effect(() => {
-    if (tokenRequired && otpInputEl) {
-        otpInputEl.focus();
-    }
-});
-
-const origTitle = document.title;
-onMount(() => {
-    document.title += " — Login";
-});
-onDestroy(() => {
-    document.title = origTitle;
-});
-
-function submit() {
-    processing = true;
-    socketStore.login(username, password, token, (r) => {
-        processing = false;
-        if (r.tokenRequired) {
-            tokenRequired = true;
-        } else {
-            res = r;
+    $effect(() => {
+        if (tokenRequired && otpInputEl) {
+            otpInputEl.focus();
         }
     });
-}
+
+    const origTitle = document.title;
+    onMount(() => {
+        document.title += " — Login";
+    });
+    onDestroy(() => {
+        document.title = origTitle;
+    });
+
+    function submit() {
+        processing = true;
+        socketStore.login(username, password, token, (r) => {
+            processing = false;
+            if (r.tokenRequired) {
+                tokenRequired = true;
+            } else {
+                res = r;
+            }
+        });
+    }
 </script>
 
 <div class="login-wrap">
-    <form class="login-form" onsubmit={(e) => {
-        e.preventDefault(); submit();
-    }}>
+    <form
+        class="login-form"
+        onsubmit={(e) => {
+            e.preventDefault();
+            submit();
+        }}
+    >
         {#if !tokenRequired}
             <div class="form-floating mb-3">
                 <input
@@ -86,7 +90,12 @@ function submit() {
         {/if}
 
         <div class="form-check d-flex justify-content-center mb-3">
-            <input id="remember-me" class="form-check-input me-2" type="checkbox" bind:checked={socketStore.remember} />
+            <input
+                id="remember-me"
+                class="form-check-input me-2"
+                type="checkbox"
+                bind:checked={socketStore.remember}
+            />
             <label class="form-check-label" for="remember-me">{$t("Remember me")}</label>
         </div>
 
@@ -118,16 +127,16 @@ function submit() {
 </div>
 
 <style>
-.login-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: calc(100vh - 80px);
-    padding: 2rem 1rem;
-}
+    .login-wrap {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: calc(100vh - 80px);
+        padding: 2rem 1rem;
+    }
 
-.login-form {
-    width: 100%;
-    max-width: 340px;
-}
+    .login-form {
+        width: 100%;
+        max-width: 340px;
+    }
 </style>

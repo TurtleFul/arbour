@@ -17,15 +17,23 @@ import {
     compareVersions,
     sleep,
     computeStackStatus,
-    RUNNING, RUNNING_AND_EXITED, UNHEALTHY, EXITED, UNKNOWN, CREATED_FILE, CREATED_STACK,
+    RUNNING,
+    RUNNING_AND_EXITED,
+    UNHEALTHY,
+    EXITED,
+    UNKNOWN,
+    CREATED_FILE,
+    CREATED_STACK,
 } from "../util-common";
 
-const noCounts = { running: 0,
+const noCounts = {
+    running: 0,
     exited: 0,
     ignoredRunning: 0,
     ignoredExited: 0,
     created: 0,
-    unhealthy: false };
+    unhealthy: false,
+};
 
 // ---------------------------------------------------------------------------
 // intHash
@@ -33,7 +41,7 @@ const noCounts = { running: 0,
 
 describe("intHash", () => {
     test("returns a number in [0, length)", () => {
-        for (const str of [ "", "hello", "world", "abc123", "a".repeat(100) ]) {
+        for (const str of ["", "hello", "world", "abc123", "a".repeat(100)]) {
             const result = intHash(str);
             expect(result).toBeGreaterThanOrEqual(0);
             expect(result).toBeLessThan(10);
@@ -144,15 +152,16 @@ describe("terminal name helpers", () => {
     });
 
     test("getContainerTerminalName", () => {
-        expect(getContainerTerminalName("ep1", "stack", "web", "bash", 0))
-            .toBe("container-terminal-ep1-stack-web-bash-0");
+        expect(getContainerTerminalName("ep1", "stack", "web", "bash", 0)).toBe(
+            "container-terminal-ep1-stack-web-bash-0",
+        );
     });
 
     test("getContainerLogName", () => {
-        expect(getContainerLogName("ep1", "stack", "web", 0))
-            .toBe("container-log-ep1-stack-web-0");
-        expect(getContainerLogName("", "blog", "db", 0))
-            .not.toBe(getContainerLogName("", "shop", "db", 0));
+        expect(getContainerLogName("ep1", "stack", "web", 0)).toBe("container-log-ep1-stack-web-0");
+        expect(getContainerLogName("", "blog", "db", 0)).not.toBe(
+            getContainerLogName("", "shop", "db", 0),
+        );
     });
 
     test("getAgentMaintenanceTerminalName", () => {
@@ -182,16 +191,16 @@ describe("getNested", () => {
     const obj = { a: { b: { c: 42 } } };
 
     test("retrieves a deeply nested value", () => {
-        expect(getNested<number>(obj, [ "a", "b", "c" ])).toBe(42);
+        expect(getNested<number>(obj, ["a", "b", "c"])).toBe(42);
     });
 
     test("returns undefined for missing keys", () => {
-        expect(getNested(obj, [ "a", "x" ])).toBeUndefined();
-        expect(getNested(obj, [ "z" ])).toBeUndefined();
+        expect(getNested(obj, ["a", "x"])).toBeUndefined();
+        expect(getNested(obj, ["z"])).toBeUndefined();
     });
 
     test("returns undefined for non-object intermediaries", () => {
-        expect(getNested({ a: 1 }, [ "a", "b" ])).toBeUndefined();
+        expect(getNested({ a: 1 }, ["a", "b"])).toBeUndefined();
     });
 });
 
@@ -419,64 +428,51 @@ describe("computeStackStatus", () => {
     });
 
     test("RUNNING when only running services", () => {
-        expect(computeStackStatus({ ...noCounts,
-            running: 2 })).toBe(RUNNING);
+        expect(computeStackStatus({ ...noCounts, running: 2 })).toBe(RUNNING);
     });
 
     test("EXITED when only exited services", () => {
-        expect(computeStackStatus({ ...noCounts,
-            exited: 2 })).toBe(EXITED);
+        expect(computeStackStatus({ ...noCounts, exited: 2 })).toBe(EXITED);
     });
 
     test("RUNNING_AND_EXITED when both running and exited", () => {
-        expect(computeStackStatus({ ...noCounts,
-            running: 1,
-            exited: 1 })).toBe(RUNNING_AND_EXITED);
+        expect(computeStackStatus({ ...noCounts, running: 1, exited: 1 })).toBe(RUNNING_AND_EXITED);
     });
 
     test("CREATED_STACK when only created services", () => {
-        expect(computeStackStatus({ ...noCounts,
-            created: 1 })).toBe(CREATED_STACK);
+        expect(computeStackStatus({ ...noCounts, created: 1 })).toBe(CREATED_STACK);
     });
 
     test("ignored running counts only as a fallback", () => {
-        expect(computeStackStatus({ ...noCounts,
-            ignoredRunning: 3 })).toBe(RUNNING);
+        expect(computeStackStatus({ ...noCounts, ignoredRunning: 3 })).toBe(RUNNING);
     });
 
     test("ignored exited counts only as a fallback", () => {
-        expect(computeStackStatus({ ...noCounts,
-            ignoredExited: 3 })).toBe(EXITED);
+        expect(computeStackStatus({ ...noCounts, ignoredExited: 3 })).toBe(EXITED);
     });
 
     test("non-ignored services take precedence over ignored ones", () => {
-        expect(computeStackStatus({ ...noCounts,
-            exited: 1,
-            ignoredRunning: 5 })).toBe(EXITED);
+        expect(computeStackStatus({ ...noCounts, exited: 1, ignoredRunning: 5 })).toBe(EXITED);
     });
 
     test("running fallback wins over exited fallback", () => {
-        expect(computeStackStatus({ ...noCounts,
-            ignoredRunning: 1,
-            ignoredExited: 1 })).toBe(RUNNING);
+        expect(computeStackStatus({ ...noCounts, ignoredRunning: 1, ignoredExited: 1 })).toBe(
+            RUNNING,
+        );
     });
 
     test("unhealthy overrides a running stack", () => {
-        expect(computeStackStatus({ ...noCounts,
-            running: 2,
-            unhealthy: true })).toBe(UNHEALTHY);
+        expect(computeStackStatus({ ...noCounts, running: 2, unhealthy: true })).toBe(UNHEALTHY);
     });
 
     test("unhealthy overrides even when nothing else is set", () => {
-        expect(computeStackStatus({ ...noCounts,
-            unhealthy: true })).toBe(UNHEALTHY);
+        expect(computeStackStatus({ ...noCounts, unhealthy: true })).toBe(UNHEALTHY);
     });
 
     test("unhealthy overrides a mixed running/exited stack", () => {
-        expect(computeStackStatus({ ...noCounts,
-            running: 1,
-            exited: 1,
-            unhealthy: true })).toBe(UNHEALTHY);
+        expect(computeStackStatus({ ...noCounts, running: 1, exited: 1, unhealthy: true })).toBe(
+            UNHEALTHY,
+        );
     });
 });
 
@@ -532,8 +528,8 @@ describe("getCryptoRandomInt — bounds & large ranges", () => {
 
 describe("getNested — prototype safety", () => {
     test("does not traverse inherited Object.prototype keys", () => {
-        expect(getNested({}, [ "toString" ])).toBeUndefined();
-        expect(getNested({}, [ "constructor" ])).toBeUndefined();
+        expect(getNested({}, ["toString"])).toBeUndefined();
+        expect(getNested({}, ["constructor"])).toBeUndefined();
     });
 });
 

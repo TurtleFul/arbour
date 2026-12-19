@@ -56,11 +56,9 @@ describe("Settings.get / Settings.set", () => {
     });
 
     test("round-trips an object value", async () => {
-        await Settings.set("obj", { a: 1,
-            b: "two" });
+        await Settings.set("obj", { a: 1, b: "two" });
         const result = await Settings.get("obj");
-        expect(result).toEqual({ a: 1,
-            b: "two" });
+        expect(result).toEqual({ a: 1, b: "two" });
     });
 
     test("overwrites an existing value", async () => {
@@ -84,14 +82,14 @@ describe("Settings cache", () => {
     test("deleteCache removes entry", async () => {
         await Settings.set("cached", "value");
         await Settings.get("cached");
-        Settings.deleteCache([ "cached" ]);
+        Settings.deleteCache(["cached"]);
         expect("cached" in Settings.cacheList).toBe(false);
     });
 
     test("set invalidates cache for that key", async () => {
         await Settings.set("k", "v1");
-        await Settings.get("k");               // populates cache
-        await Settings.set("k", "v2");         // should bust cache
+        await Settings.get("k"); // populates cache
+        await Settings.set("k", "v2"); // should bust cache
         expect("k" in Settings.cacheList).toBe(false);
         expect(await Settings.get("k")).toBe("v2");
     });
@@ -108,8 +106,7 @@ describe("Settings.getSettings / Settings.setSettings", () => {
     });
 
     test("stores and retrieves settings by type", async () => {
-        await Settings.setSettings("general", { theme: "dark",
-            lang: "en" });
+        await Settings.setSettings("general", { theme: "dark", lang: "en" });
         const result = await Settings.getSettings("general");
         expect(result.theme).toBe("dark");
         expect(result.lang).toBe("en");
@@ -141,14 +138,17 @@ describe("Settings.getSettings / Settings.setSettings", () => {
 
     test("never exposes or overwrites jwtSecret via general settings", async () => {
         const db = getDb();
-        db.$client.run("INSERT INTO setting (key, value, type) VALUES ('jwtSecret', 'super-secret', 'general')");
+        db.$client.run(
+            "INSERT INTO setting (key, value, type) VALUES ('jwtSecret', 'super-secret', 'general')",
+        );
 
         const general = await Settings.getSettings("general");
         expect(general).not.toHaveProperty("jwtSecret");
 
-        await Settings.setSettings("general", { jwtSecret: "attacker-secret",
-            theme: "dark" });
-        const row = db.$client.query("SELECT value FROM setting WHERE key = 'jwtSecret'").get() as { value: string };
+        await Settings.setSettings("general", { jwtSecret: "attacker-secret", theme: "dark" });
+        const row = db.$client.query("SELECT value FROM setting WHERE key = 'jwtSecret'").get() as {
+            value: string;
+        };
         expect(row.value).toBe("super-secret");
         expect((await Settings.getSettings("general")).theme).toBe("dark");
     });

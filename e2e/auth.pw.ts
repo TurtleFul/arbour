@@ -15,7 +15,9 @@ test.describe("Authentication & first-run setup", () => {
         }
     });
 
-    test("completes setup, logout, rejects bad password, logs in, and changes password", async ({ page }) => {
+    test("completes setup, logout, rejects bad password, logs in, and changes password", async ({
+        page,
+    }) => {
         test.setTimeout(90_000);
 
         const username = "e2eadmin";
@@ -32,20 +34,24 @@ test.describe("Authentication & first-run setup", () => {
         await page.locator("#setup-repeat").fill("DifferentPass123!");
 
         // Floating labels on /setup must leave clear vertical space above input/select text
-        for (const id of [ "setup-language", "setup-user" ]) {
-            await expect.poll(async () => {
-                return await page.evaluate((inputId) => {
-                    const input = document.getElementById(inputId)!;
-                    const label = document.querySelector(`label[for="${inputId}"]`)!;
-                    const range = document.createRange();
-                    range.selectNodeContents(label);
-                    const labelTextRect = range.getBoundingClientRect();
-                    const inputRect = input.getBoundingClientRect();
-                    const paddingTop = parseFloat(getComputedStyle(input).paddingTop);
-                    return (inputRect.top + paddingTop) - labelTextRect.bottom;
-                }, id);
-            }, { message: `floating label gap for #${id}`,
-                timeout: 2_000 }).toBeGreaterThanOrEqual(4);
+        for (const id of ["setup-language", "setup-user"]) {
+            await expect
+                .poll(
+                    async () => {
+                        return await page.evaluate((inputId) => {
+                            const input = document.getElementById(inputId)!;
+                            const label = document.querySelector(`label[for="${inputId}"]`)!;
+                            const range = document.createRange();
+                            range.selectNodeContents(label);
+                            const labelTextRect = range.getBoundingClientRect();
+                            const inputRect = input.getBoundingClientRect();
+                            const paddingTop = parseFloat(getComputedStyle(input).paddingTop);
+                            return inputRect.top + paddingTop - labelTextRect.bottom;
+                        }, id);
+                    },
+                    { message: `floating label gap for #${id}`, timeout: 2_000 },
+                )
+                .toBeGreaterThanOrEqual(4);
         }
 
         await page.locator("button[type='submit']").click();
@@ -68,33 +74,44 @@ test.describe("Authentication & first-run setup", () => {
         await page.locator("#login-user").fill(username);
         await page.locator("#login-pass").fill("WrongPassword999!");
 
-        await expect.poll(async () => {
-            return await page.evaluate(() => {
-                const input = document.getElementById("login-user")!;
-                const label = document.querySelector("label[for=\"login-user\"]")!;
-                const range = document.createRange();
-                range.selectNodeContents(label);
-                const labelTextRect = range.getBoundingClientRect();
-                const inputRect = input.getBoundingClientRect();
-                const paddingTop = parseFloat(getComputedStyle(input).paddingTop);
-                return (inputRect.top + paddingTop) - labelTextRect.bottom;
-            });
-        }, { message: "floating label gap for #login-user",
-            timeout: 2_000 }).toBeGreaterThanOrEqual(4);
+        await expect
+            .poll(
+                async () => {
+                    return await page.evaluate(() => {
+                        const input = document.getElementById("login-user")!;
+                        const label = document.querySelector('label[for="login-user"]')!;
+                        const range = document.createRange();
+                        range.selectNodeContents(label);
+                        const labelTextRect = range.getBoundingClientRect();
+                        const inputRect = input.getBoundingClientRect();
+                        const paddingTop = parseFloat(getComputedStyle(input).paddingTop);
+                        return inputRect.top + paddingTop - labelTextRect.bottom;
+                    });
+                },
+                { message: "floating label gap for #login-user", timeout: 2_000 },
+            )
+            .toBeGreaterThanOrEqual(4);
 
         await page.locator("button[type='submit']").click();
         await expect(page.locator("#login-user")).toBeVisible();
-        await expect.poll(async () => {
-            return await page.evaluate(() => localStorage.getItem("token"));
-        }).toBeNull();
+        await expect
+            .poll(async () => {
+                return await page.evaluate(() => localStorage.getItem("token"));
+            })
+            .toBeNull();
 
         // 6. Valid login succeeds
         await page.locator("#login-pass").fill(initialPass);
         await page.locator("button[type='submit']").click();
         await expect(page.locator("#login-user")).toBeHidden({ timeout: 15_000 });
-        await expect.poll(async () => {
-            return await page.evaluate(() => localStorage.getItem("token"));
-        }, { timeout: 10_000 }).toBeTruthy();
+        await expect
+            .poll(
+                async () => {
+                    return await page.evaluate(() => localStorage.getItem("token"));
+                },
+                { timeout: 10_000 },
+            )
+            .toBeTruthy();
 
         // 7. Change password on /settings/security
         await page.goto(`${server.baseUrl}/settings/security`, { waitUntil: "domcontentloaded" });
@@ -115,15 +132,22 @@ test.describe("Authentication & first-run setup", () => {
         await page.locator("#login-pass").fill(initialPass);
         await page.locator("button[type='submit']").click();
         await expect(page.locator("#login-user")).toBeVisible();
-        await expect.poll(async () => {
-            return await page.evaluate(() => localStorage.getItem("token"));
-        }).toBeNull();
+        await expect
+            .poll(async () => {
+                return await page.evaluate(() => localStorage.getItem("token"));
+            })
+            .toBeNull();
 
         await page.locator("#login-pass").fill(updatedPass);
         await page.locator("button[type='submit']").click();
         await expect(page.locator("#login-user")).toBeHidden({ timeout: 15_000 });
-        await expect.poll(async () => {
-            return await page.evaluate(() => localStorage.getItem("token"));
-        }, { timeout: 10_000 }).toBeTruthy();
+        await expect
+            .poll(
+                async () => {
+                    return await page.evaluate(() => localStorage.getItem("token"));
+                },
+                { timeout: 10_000 },
+            )
+            .toBeTruthy();
     });
 });

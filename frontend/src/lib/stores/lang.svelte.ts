@@ -12,38 +12,38 @@ export const tn = derived(i18nT, ($t) => (key: string, n: number): string => {
 
 export const languageList: Record<string, string> = {
     "bg-BG": "Български",
-    "es": "Español",
-    "de": "Deutsch",
-    "fr": "Français",
+    es: "Español",
+    de: "Deutsch",
+    fr: "Français",
     "pl-PL": "Polski",
-    "pt": "Português",
+    pt: "Português",
     "pt-BR": "Português-Brasil",
-    "sl": "Slovenščina",
-    "tr": "Türkçe",
+    sl: "Slovenščina",
+    tr: "Türkçe",
     "zh-CN": "简体中文",
     "zh-TW": "繁體中文(台灣)",
-    "ur": "Urdu",
+    ur: "Urdu",
     "ko-KR": "한국어",
-    "ru": "Русский",
+    ru: "Русский",
     "cs-CZ": "Čeština",
-    "ar": "العربية",
-    "th": "ไทย",
+    ar: "العربية",
+    th: "ไทย",
     "it-IT": "Italiano",
     "sv-SE": "Svenska",
     "uk-UA": "Українська",
-    "da": "Dansk",
-    "ja": "日本語",
-    "nl": "Nederlands",
-    "ro": "Română",
-    "id": "Bahasa Indonesia (Indonesian)",
-    "vi": "Tiếng Việt",
-    "hu": "Magyar",
-    "ca": "Català",
-    "ga": "Gaeilge",
+    da: "Dansk",
+    ja: "日本語",
+    nl: "Nederlands",
+    ro: "Română",
+    id: "Bahasa Indonesia (Indonesian)",
+    vi: "Tiếng Việt",
+    hu: "Magyar",
+    ca: "Català",
+    ga: "Gaeilge",
     "de-CH": "Schwiizerdütsch",
 };
 
-const RTL_LANGS = new Set([ "fa", "ar-SY", "ur", "ar" ]);
+const RTL_LANGS = new Set(["fa", "ar-SY", "ur", "ar"]);
 
 const langModules = import.meta.glob("../../lang/*.json");
 
@@ -51,10 +51,12 @@ export function currentLocale(): string {
     if (typeof localStorage !== "undefined" && localStorage.locale) {
         return localStorage.locale;
     }
-    const nav = (typeof navigator !== "undefined" && navigator.language) ? navigator.language : "en";
-    return (languageList[nav] && nav)
-        || (languageList[nav.substring(0, 2)] && nav.substring(0, 2))
-        || "en";
+    const nav = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
+    return (
+        (languageList[nav] && nav) ||
+        (languageList[nav.substring(0, 2)] && nav.substring(0, 2)) ||
+        "en"
+    );
 }
 
 export function isRTL(lang: string): boolean {
@@ -74,12 +76,18 @@ class LangStore {
     ready = $state(false);
 
     async initI18n() {
-        register("en", () => import("../../lang/en.json") as Promise<{ default: Record<string, string> }>);
+        register(
+            "en",
+            () => import("../../lang/en.json") as Promise<{ default: Record<string, string> }>,
+        );
 
         for (const langCode of Object.keys(languageList)) {
             const path = `../../lang/${langCode}.json`;
             if (langModules[path]) {
-                register(langCode, langModules[path] as () => Promise<{ default: Record<string, string> }>);
+                register(
+                    langCode,
+                    langModules[path] as () => Promise<{ default: Record<string, string> }>,
+                );
             }
         }
 

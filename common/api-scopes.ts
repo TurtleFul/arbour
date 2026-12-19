@@ -23,14 +23,16 @@ export const API_SCOPE_METADATA: Record<ApiScope, ScopeMetadata> = {
     "hosts:read": {
         scope: "hosts:read",
         label: "Read Hosts",
-        description: "List the local host and connected remote Arbour hosts with their online status.",
+        description:
+            "List the local host and connected remote Arbour hosts with their online status.",
         risk: "low",
         defaultAllowed: true,
     },
     "stacks:read": {
         scope: "stacks:read",
         label: "Read Stacks & Logs",
-        description: "List stacks, view compose.yaml, container statuses, stats, event history, container inspect, and logs.",
+        description:
+            "List stacks, view compose.yaml, container statuses, stats, event history, container inspect, and logs.",
         risk: "low",
         defaultAllowed: true,
     },
@@ -44,14 +46,16 @@ export const API_SCOPE_METADATA: Record<ApiScope, ScopeMetadata> = {
     "stacks:operate": {
         scope: "stacks:operate",
         label: "Operate Stacks & Services",
-        description: "Start, stop, restart, down, recreate, and update stacks and individual services.",
+        description:
+            "Start, stop, restart, down, recreate, and update stacks and individual services.",
         risk: "medium",
         defaultAllowed: true,
     },
     "stacks:write": {
         scope: "stacks:write",
         label: "Create, Edit & Deploy Stacks",
-        description: "Create, modify, and deploy compose.yaml and .env files, and configure auto-updates. Grants Docker bind-mount/container control.",
+        description:
+            "Create, modify, and deploy compose.yaml and .env files, and configure auto-updates. Grants Docker bind-mount/container control.",
         risk: "high",
         defaultAllowed: false,
     },
@@ -65,7 +69,7 @@ export const API_SCOPE_METADATA: Record<ApiScope, ScopeMetadata> = {
 };
 
 export const DEFAULT_ALLOWED_SCOPES: ApiScope[] = API_SCOPES.filter(
-    (s) => API_SCOPE_METADATA[s].defaultAllowed
+    (s) => API_SCOPE_METADATA[s].defaultAllowed,
 );
 
 export function isValidScope(value: string): value is ApiScope {

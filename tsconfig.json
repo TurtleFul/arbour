@@ -9,8 +9,5 @@
         "types": ["bun"],
         "lib": ["ESNext", "DOM"]
     },
-    "include": [
-        "backend/**/*",
-        "common/**/*"
-    ]
+    "include": ["backend/**/*", "common/**/*"]
 }

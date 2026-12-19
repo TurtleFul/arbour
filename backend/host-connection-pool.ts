@@ -176,23 +176,34 @@ export class HostConnectionPool {
                 return;
             }
             loginInFlight = true;
-            client.emit("login", {
-                username: agent.username,
-                password: agent.password,
-            }, (res: LooseObject) => {
-                loginInFlight = false;
-                if (res?.ok) {
-                    entry.loggedIn = true;
-                    entry.status = "online";
-                    log.info("host-pool", `Connected and authenticated to host '${endpoint}'`);
-                    settleReady();
-                } else {
-                    entry.loggedIn = false;
-                    entry.status = "offline";
-                    log.error("host-pool", `Failed to authenticate to host '${endpoint}': ${res?.msg}`);
-                    settleReady(new Error(`Authentication failed for host '${endpoint}': ${res?.msg ?? "unknown error"}`));
-                }
-            });
+            client.emit(
+                "login",
+                {
+                    username: agent.username,
+                    password: agent.password,
+                },
+                (res: LooseObject) => {
+                    loginInFlight = false;
+                    if (res?.ok) {
+                        entry.loggedIn = true;
+                        entry.status = "online";
+                        log.info("host-pool", `Connected and authenticated to host '${endpoint}'`);
+                        settleReady();
+                    } else {
+                        entry.loggedIn = false;
+                        entry.status = "offline";
+                        log.error(
+                            "host-pool",
+                            `Failed to authenticate to host '${endpoint}': ${res?.msg}`,
+                        );
+                        settleReady(
+                            new Error(
+                                `Authentication failed for host '${endpoint}': ${res?.msg ?? "unknown error"}`,
+                            ),
+                        );
+                    }
+                },
+            );
         };
 
         client.on("connect", () => {
@@ -271,7 +282,7 @@ export class HostConnectionPool {
         endpoint: string,
         eventName: string,
         args: unknown[] = [],
-        timeoutMs = 120_000
+        timeoutMs = 120_000,
     ): Promise<T> {
         const entry = await this.ensureConnected(endpoint);
 
@@ -326,7 +337,7 @@ export class HostConnectionPool {
     }
 
     disconnectAll(): void {
-        for (const [ endpoint, entry ] of this.entries) {
+        for (const [endpoint, entry] of this.entries) {
             entry.client.disconnect();
             this.entries.delete(endpoint);
         }

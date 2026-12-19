@@ -48,7 +48,10 @@ async function findFreePort(): Promise<number> {
  * Creates an executable fake `docker` binary in a temp directory.
  * It reads rules from a JSON config file and logs every invocation as JSON lines.
  */
-export function createFakeDocker(tmpDir: string, initialRules: FakeDockerRule[] = []): FakeDockerHandle {
+export function createFakeDocker(
+    tmpDir: string,
+    initialRules: FakeDockerRule[] = [],
+): FakeDockerHandle {
     const binDir = path.join(tmpDir, "fake-bin");
     const configPath = path.join(tmpDir, "fake-docker-rules.json");
     const logPath = path.join(tmpDir, "fake-docker-invocations.jsonl");
@@ -124,7 +127,8 @@ process.exit(0);
             if (!fs.existsSync(logPath)) {
                 return [];
             }
-            return fs.readFileSync(logPath, "utf-8")
+            return fs
+                .readFileSync(logPath, "utf-8")
                 .split("\n")
                 .filter(Boolean)
                 .map((line) => JSON.parse(line) as string[]);
@@ -151,7 +155,16 @@ export async function spawnTestServer(options?: {
     const logChunks: string[] = [];
 
     const proc = Bun.spawn(
-        [ process.execPath, "./backend/index.ts", "--port", String(port), "--dataDir", dataDir, "--stacksDir", stacksDir ],
+        [
+            process.execPath,
+            "./backend/index.ts",
+            "--port",
+            String(port),
+            "--dataDir",
+            dataDir,
+            "--stacksDir",
+            stacksDir,
+        ],
         {
             cwd: process.cwd(),
             env: {
@@ -163,7 +176,7 @@ export async function spawnTestServer(options?: {
             },
             stdout: "pipe",
             stderr: "pipe",
-        }
+        },
     );
 
     const drainStream = async (stream: ReadableStream<Uint8Array> | null) => {
@@ -256,14 +269,25 @@ export async function spawnTestServer(options?: {
 export interface TestSocketClient {
     socket: Socket;
     emitAck: <T = Record<string, unknown>>(event: string, ...args: unknown[]) => Promise<T>;
-    emitAgentAck: <T = Record<string, unknown>>(endpoint: string, event: string, ...args: unknown[]) => Promise<T>;
-    waitForEvent: <T = unknown>(event: string, predicate?: (payload: T) => boolean, timeoutMs?: number) => Promise<T>;
+    emitAgentAck: <T = Record<string, unknown>>(
+        endpoint: string,
+        event: string,
+        ...args: unknown[]
+    ) => Promise<T>;
+    waitForEvent: <T = unknown>(
+        event: string,
+        predicate?: (payload: T) => boolean,
+        timeoutMs?: number,
+    ) => Promise<T>;
     close: () => void;
 }
 
-export async function connectSocket(baseUrl: string, timeoutMs = 10_000): Promise<TestSocketClient> {
+export async function connectSocket(
+    baseUrl: string,
+    timeoutMs = 10_000,
+): Promise<TestSocketClient> {
     const socket = io(baseUrl, {
-        transports: [ "websocket" ],
+        transports: ["websocket"],
         reconnection: false,
         forceNew: true,
     });
@@ -284,7 +308,10 @@ export async function connectSocket(baseUrl: string, timeoutMs = 10_000): Promis
         });
     });
 
-    const emitAck = <T = Record<string, unknown>>(event: string, ...args: unknown[]): Promise<T> => {
+    const emitAck = <T = Record<string, unknown>>(
+        event: string,
+        ...args: unknown[]
+    ): Promise<T> => {
         return new Promise<T>((resolve, reject) => {
             const timer = setTimeout(() => {
                 reject(new Error(`Ack timeout for event "${event}"`));
@@ -296,14 +323,18 @@ export async function connectSocket(baseUrl: string, timeoutMs = 10_000): Promis
         });
     };
 
-    const emitAgentAck = <T = Record<string, unknown>>(endpoint: string, event: string, ...args: unknown[]): Promise<T> => {
+    const emitAgentAck = <T = Record<string, unknown>>(
+        endpoint: string,
+        event: string,
+        ...args: unknown[]
+    ): Promise<T> => {
         return emitAck<T>("agent", endpoint, event, ...args);
     };
 
     const waitForEvent = <T = unknown>(
         event: string,
         predicate?: (payload: T) => boolean,
-        waitMs = timeoutMs
+        waitMs = timeoutMs,
     ): Promise<T> => {
         return new Promise<T>((resolve, reject) => {
             const timer = setTimeout(() => {

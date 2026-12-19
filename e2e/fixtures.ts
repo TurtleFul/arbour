@@ -2,11 +2,7 @@ import { test as base, expect } from "@playwright/test";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import {
-    cleanupComposeProject,
-    getSharedServerState,
-    isDockerAvailable,
-} from "./helpers/server";
+import { cleanupComposeProject, getSharedServerState, isDockerAvailable } from "./helpers/server";
 
 type ArbourFixtures = {
     baseUrl: string;
@@ -66,7 +62,9 @@ export const test = base.extend<ArbourFixtures>({
     requireDocker: async ({}, use) => {
         await use(() => {
             if (!isDockerAvailable()) {
-                throw new Error("Docker daemon and docker compose are required for this E2E test — start Docker and re-run.");
+                throw new Error(
+                    "Docker daemon and docker compose are required for this E2E test — start Docker and re-run.",
+                );
             }
         });
     },

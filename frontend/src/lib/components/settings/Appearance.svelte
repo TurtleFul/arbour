@@ -1,10 +1,10 @@
 <script lang="ts">
-import { t } from "svelte-i18n";
-import { langStore, languageList } from "#lib/stores/lang.svelte";
-import { themeStore } from "#lib/stores/theme.svelte";
-import type { ColorTheme } from "#lib/stores/theme.svelte";
+    import { t } from "svelte-i18n";
+    import { langStore, languageList } from "#lib/stores/lang.svelte";
+    import { themeStore } from "#lib/stores/theme.svelte";
+    import type { ColorTheme } from "#lib/stores/theme.svelte";
 
-const langs = Object.entries(languageList);
+    const langs = Object.entries(languageList);
 </script>
 
 <div class="my-4">
@@ -17,7 +17,7 @@ const langs = Object.entries(languageList);
             onchange={(e) => langStore.setLang((e.target as HTMLSelectElement).value)}
         >
             <option value="en">English</option>
-            {#each langs as [ code, name ] (code)}
+            {#each langs as [code, name] (code)}
                 <option value={code}>{name}</option>
             {/each}
         </select>
@@ -29,7 +29,8 @@ const langs = Object.entries(languageList);
             id="color-theme"
             class="form-select"
             value={themeStore.colorTheme}
-            onchange={(e) => themeStore.setTheme((e.target as HTMLSelectElement).value as ColorTheme)}
+            onchange={(e) =>
+                themeStore.setTheme((e.target as HTMLSelectElement).value as ColorTheme)}
         >
             <option value="arbour">Arbour</option>
             <option value="dockge">Dockge Classic</option>
@@ -42,5 +43,7 @@ const langs = Object.entries(languageList);
 </div>
 
 <style>
-.form-select { max-width: 360px; }
+    .form-select {
+        max-width: 360px;
+    }
 </style>

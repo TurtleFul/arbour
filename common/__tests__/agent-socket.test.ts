@@ -9,7 +9,7 @@ describe("AgentSocket", () => {
         sock.on("ping", (v) => calls.push("b:" + v));
 
         sock.call("ping", "1");
-        expect(calls).toEqual([ "a:1", "b:1" ]);
+        expect(calls).toEqual(["a:1", "b:1"]);
     });
 
     test("off removes a specific listener or all listeners for an event", () => {
@@ -22,10 +22,10 @@ describe("AgentSocket", () => {
 
         sock.off("ev", fnA);
         sock.call("ev");
-        expect(calls).toEqual([ "b" ]);
+        expect(calls).toEqual(["b"]);
 
         sock.off("ev");
         sock.call("ev");
-        expect(calls).toEqual([ "b" ]);
+        expect(calls).toEqual(["b"]);
     });
 });

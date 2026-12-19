@@ -3,7 +3,6 @@ import { exec } from "./spawn";
 import { assertSafeDockerArg } from "./util-server";
 
 export class ImageRepository {
-
     static INSTANCE = new ImageRepository();
 
     private imageInfos: Map<string, Map<string, ImageInfo>> = new Map();
@@ -29,16 +28,18 @@ export class ImageRepository {
         const promise = (async () => {
             const resRemote = await exec(
                 "skopeo",
-                [ "inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image ],
-                { timeoutMs: 30_000 }
+                ["inspect", "--no-tags", "--format", "{{ .Digest }}", "docker://" + image],
+                { timeoutMs: 30_000 },
             );
             if (resRemote.exitCode !== 0) {
-                throw new Error(resRemote.stderr.trim() || `skopeo inspect failed with exit code ${resRemote.exitCode}`);
+                throw new Error(
+                    resRemote.stderr.trim() ||
+                        `skopeo inspect failed with exit code ${resRemote.exitCode}`,
+                );
             }
 
             const remoteDigest = resRemote.stdout ? resRemote.stdout.trim() : "";
-            this.remoteDigestCache.set(image, { digest: remoteDigest,
-                fetchedAt: Date.now() });
+            this.remoteDigestCache.set(image, { digest: remoteDigest, fetchedAt: Date.now() });
             return remoteDigest;
         })().finally(() => {
             this.inFlightRemoteInspect.delete(image);
@@ -48,7 +49,12 @@ export class ImageRepository {
         return await promise;
     }
 
-    async update(stack: string, service: string, image: string, localImageId = ""): Promise<ImageInfo> {
+    async update(
+        stack: string,
+        service: string,
+        image: string,
+        localImageId = "",
+    ): Promise<ImageInfo> {
         let imageInfo = this.getImageInfo(stack, service, image);
 
         if (!localImageId || imageInfo.localId !== localImageId) {
@@ -58,19 +64,29 @@ export class ImageRepository {
         if (!!imageInfo.localDigest && !image.startsWith("sha256:")) {
             const remoteDigest = await this.fetchRemoteDigest(image);
 
-            imageInfo = new ImageInfo(remoteDigest, imageInfo.localDigests, imageInfo.localId, imageInfo.version);
+            imageInfo = new ImageInfo(
+                remoteDigest,
+                imageInfo.localDigests,
+                imageInfo.localId,
+                imageInfo.version,
+            );
             this.updateInfo(stack, service, image, imageInfo);
         }
 
         return imageInfo;
     }
 
-    async updateLocal(stack: string, service: string, image: string, localImageId = ""): Promise<ImageInfo> {
+    async updateLocal(
+        stack: string,
+        service: string,
+        image: string,
+        localImageId = "",
+    ): Promise<ImageInfo> {
         let imageInfo = this.getImageInfo(stack, service, image);
         const inspectTarget = localImageId || image;
         assertSafeDockerArg(inspectTarget, "image");
 
-        const resLocal = await exec("docker", [ "inspect", "--format", "json", inspectTarget ]);
+        const resLocal = await exec("docker", ["inspect", "--format", "json", inspectTarget]);
 
         let localId = "";
         let version = "";
@@ -81,9 +97,10 @@ export class ImageRepository {
                 localId = localInspect[0].Id;
                 const labels = localInspect[0].Config?.Labels;
                 if (labels && typeof labels === "object") {
-                    version = labels["org.opencontainers.image.version"]
-                        || labels["org.label-schema.version"]
-                        || "";
+                    version =
+                        labels["org.opencontainers.image.version"] ||
+                        labels["org.label-schema.version"] ||
+                        "";
                 }
 
                 const repoDigests = localInspect[0].RepoDigests;
@@ -101,7 +118,16 @@ export class ImageRepository {
         }
 
         if (!(localDigests.length > 0 && !!localId)) {
-            log.warn("updateLocal", "Image '" + image + "': Local id '" + localId + "' digests '" + localDigests.join(", ") + "'");
+            log.warn(
+                "updateLocal",
+                "Image '" +
+                    image +
+                    "': Local id '" +
+                    localId +
+                    "' digests '" +
+                    localDigests.join(", ") +
+                    "'",
+            );
         }
 
         imageInfo = new ImageInfo(imageInfo.remoteDigest, localDigests, localId, version);
@@ -110,8 +136,11 @@ export class ImageRepository {
         return imageInfo;
     }
 
-    getImageInfo(stack: string, service: string, image: string) : ImageInfo {
-        return this.imageInfos.get(stack)?.get(this.imageKey(service, image)) ?? new ImageInfo("", "", "");
+    getImageInfo(stack: string, service: string, image: string): ImageInfo {
+        return (
+            this.imageInfos.get(stack)?.get(this.imageKey(service, image)) ??
+            new ImageInfo("", "", "")
+        );
     }
 
     private updateInfo(stack: string, service: string, image: string, imageInfo: ImageInfo) {
@@ -134,13 +163,15 @@ export class ImageInfo {
         public readonly remoteDigest: string,
         localDigests: string[] | string,
         public readonly localId: string,
-        public readonly version = ""
+        public readonly version = "",
     ) {
         // Accept a single digest (back-compat / callers that only have one) or
         // the full list. A tag can resolve to several repo digests for the same
         // content (e.g. the registry re-pushes the manifest), and any of them is
         // a valid "up to date" match against the remote digest.
-        this.localDigests = (Array.isArray(localDigests) ? localDigests : [ localDigests ]).filter(Boolean);
+        this.localDigests = (Array.isArray(localDigests) ? localDigests : [localDigests]).filter(
+            Boolean,
+        );
     }
 
     /** Primary local digest (first repo digest) — used for display/back-compat. */
@@ -158,9 +189,11 @@ export class ImageInfo {
         // the image's local repo digests. Comparing against just the first digest
         // produces false positives that never clear (the up-to-date digest may sit
         // at a later index).
-        return this.localDigests.length > 0
-            && !!this.remoteDigest
-            && !this.localDigests.includes(this.remoteDigest);
+        return (
+            this.localDigests.length > 0 &&
+            !!this.remoteDigest &&
+            !this.localDigests.includes(this.remoteDigest)
+        );
     }
 }
 
@@ -169,7 +202,10 @@ export class ImageInfo {
  * compose file. When true the stack needs re-creating (Arbour shows the
  * "rocket" indicator) and image-update checks are skipped for that service.
  */
-export function isRecreateNecessary(runningImage: string, composeImage: string | undefined): boolean {
+export function isRecreateNecessary(
+    runningImage: string,
+    composeImage: string | undefined,
+): boolean {
     return runningImage !== composeImage;
 }
 
@@ -178,7 +214,10 @@ export function isRecreateNecessary(runningImage: string, composeImage: string |
  * service already needs re-creation, or when the arbour.imageupdates.check
  * label is explicitly set to false.
  */
-export function shouldCheckImageUpdates(recreateNecessary: boolean, imageUpdatesCheckDisabled: boolean): boolean {
+export function shouldCheckImageUpdates(
+    recreateNecessary: boolean,
+    imageUpdatesCheckDisabled: boolean,
+): boolean {
     return !recreateNecessary && !imageUpdatesCheckDisabled;
 }
 
@@ -187,6 +226,9 @@ export function shouldCheckImageUpdates(recreateNecessary: boolean, imageUpdates
  * "arrow-up" indicator): local and remote digests differ and the remote digest
  * has not been explicitly ignored via the arbour.imageupdates.ignore label.
  */
-export function isServiceImageUpdateAvailable(imageInfo: ImageInfo, ignoreDigest: string | undefined): boolean {
+export function isServiceImageUpdateAvailable(
+    imageInfo: ImageInfo,
+    ignoreDigest: string | undefined,
+): boolean {
     return imageInfo.isImageUpdateAvailable() && imageInfo.remoteDigest !== ignoreDigest;
 }

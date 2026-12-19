@@ -1,13 +1,15 @@
 import crypto from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "../db/index";
-import { oauthAuthCode, oauthClient, oauthGrant, oauthToken, user as userTable } from "../db/schema";
-import { Settings } from "../settings";
 import {
-    API_SCOPES,
-    DEFAULT_ALLOWED_SCOPES,
-    isValidScope,
-} from "../../common/api-scopes";
+    oauthAuthCode,
+    oauthClient,
+    oauthGrant,
+    oauthToken,
+    user as userTable,
+} from "../db/schema";
+import { Settings } from "../settings";
+import { API_SCOPES, DEFAULT_ALLOWED_SCOPES, isValidScope } from "../../common/api-scopes";
 import type { ApiMcpSettings, ApiScope, OAuthGrantSummary } from "../../common/api-scopes";
 
 const AUTH_CODE_TTL_MS = 60 * 1000; // 60 seconds
@@ -87,10 +89,13 @@ export function isValidRedirectUri(uri: string): boolean {
 export async function getApiMcpSettings(): Promise<ApiMcpSettings> {
     const raw = await Settings.getSettings("api");
     const enabled = raw.apiMcpEnabled === true;
-    const externalUrl = typeof raw.apiExternalUrl === "string" ? raw.apiExternalUrl.trim().replace(/\/+$/, "") : "";
+    const externalUrl =
+        typeof raw.apiExternalUrl === "string" ? raw.apiExternalUrl.trim().replace(/\/+$/, "") : "";
     let allowedScopes: ApiScope[] = DEFAULT_ALLOWED_SCOPES;
     if (Array.isArray(raw.apiAllowedScopes)) {
-        allowedScopes = raw.apiAllowedScopes.filter((s: unknown): s is ApiScope => typeof s === "string" && isValidScope(s));
+        allowedScopes = raw.apiAllowedScopes.filter(
+            (s: unknown): s is ApiScope => typeof s === "string" && isValidScope(s),
+        );
     }
     return {
         apiMcpEnabled: enabled,
@@ -102,12 +107,22 @@ export async function getApiMcpSettings(): Promise<ApiMcpSettings> {
 export async function setApiMcpSettings(partial: Partial<ApiMcpSettings>): Promise<ApiMcpSettings> {
     const current = await getApiMcpSettings();
     const next: ApiMcpSettings = {
-        apiMcpEnabled: typeof partial.apiMcpEnabled === "boolean" ? partial.apiMcpEnabled : current.apiMcpEnabled,
-        apiExternalUrl: typeof partial.apiExternalUrl === "string"
-            ? partial.apiExternalUrl.trim().replace(/\/+$/, "")
-            : current.apiExternalUrl,
+        apiMcpEnabled:
+            typeof partial.apiMcpEnabled === "boolean"
+                ? partial.apiMcpEnabled
+                : current.apiMcpEnabled,
+        apiExternalUrl:
+            typeof partial.apiExternalUrl === "string"
+                ? partial.apiExternalUrl.trim().replace(/\/+$/, "")
+                : current.apiExternalUrl,
         apiAllowedScopes: Array.isArray(partial.apiAllowedScopes)
-            ? Array.from(new Set(partial.apiAllowedScopes.filter((s): s is ApiScope => typeof s === "string" && isValidScope(s))))
+            ? Array.from(
+                  new Set(
+                      partial.apiAllowedScopes.filter(
+                          (s): s is ApiScope => typeof s === "string" && isValidScope(s),
+                      ),
+                  ),
+              )
             : current.apiAllowedScopes,
     };
 
@@ -132,7 +147,10 @@ export async function setApiMcpSettings(partial: Partial<ApiMcpSettings>): Promi
     return next;
 }
 
-export function intersectAllowedScopes(requested: ApiScope[], allowedCeiling: ApiScope[]): ApiScope[] {
+export function intersectAllowedScopes(
+    requested: ApiScope[],
+    allowedCeiling: ApiScope[],
+): ApiScope[] {
     const allowedSet = new Set(allowedCeiling);
     return Array.from(new Set(requested.filter((s) => allowedSet.has(s))));
 }
@@ -148,43 +166,45 @@ export function registerClient(input: { clientName?: string; redirectUris: strin
         if (!isValidRedirectUri(uri)) {
             throw new OAuthError(
                 "invalid_redirect_uri",
-                `Invalid redirect_uri '${uri}'. Must be https:// or http://localhost (no wildcards or fragments).`
+                `Invalid redirect_uri '${uri}'. Must be https:// or http://localhost (no wildcards or fragments).`,
             );
         }
     }
 
-    const clientName = (typeof input.clientName === "string" && input.clientName.trim())
-        ? input.clientName.trim().slice(0, 120)
-        : "MCP Client";
+    const clientName =
+        typeof input.clientName === "string" && input.clientName.trim()
+            ? input.clientName.trim().slice(0, 120)
+            : "MCP Client";
 
     const clientId = generateOpaqueToken("arbour_cli");
     const createdAt = Date.now();
 
-    getDb().insert(oauthClient).values({
-        clientId,
-        clientName,
-        redirectUris: JSON.stringify(input.redirectUris),
-        isDynamic: true,
-        createdAt,
-    }).run();
+    getDb()
+        .insert(oauthClient)
+        .values({
+            clientId,
+            clientName,
+            redirectUris: JSON.stringify(input.redirectUris),
+            isDynamic: true,
+            createdAt,
+        })
+        .run();
 
     return {
         client_id: clientId,
         client_name: clientName,
         redirect_uris: input.redirectUris,
-        grant_types: [ "authorization_code", "refresh_token" ],
-        response_types: [ "code" ],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
         token_endpoint_auth_method: "none",
         client_id_issued_at: Math.floor(createdAt / 1000),
     };
 }
 
-export function getClientById(clientId: string): { clientId: string; clientName: string; redirectUris: string[] } | null {
-    const row = getDb()
-        .select()
-        .from(oauthClient)
-        .where(eq(oauthClient.clientId, clientId))
-        .get();
+export function getClientById(
+    clientId: string,
+): { clientId: string; clientName: string; redirectUris: string[] } | null {
+    const row = getDb().select().from(oauthClient).where(eq(oauthClient.clientId, clientId)).get();
     if (!row) {
         return null;
     }
@@ -213,7 +233,10 @@ export async function createAuthorizationCode(params: {
         throw new OAuthError("invalid_client", "Unknown client_id");
     }
     if (!client.redirectUris.includes(params.redirectUri)) {
-        throw new OAuthError("invalid_redirect_uri", "redirect_uri is not registered for this client");
+        throw new OAuthError(
+            "invalid_redirect_uri",
+            "redirect_uri is not registered for this client",
+        );
     }
     if (!params.codeChallenge || params.codeChallenge.length < 32) {
         throw new OAuthError("invalid_request", "Valid PKCE code_challenge (S256) is required");
@@ -228,19 +251,21 @@ export async function createAuthorizationCode(params: {
     const code = generateOpaqueToken("arbour_code");
     const codeHash = sha256Hex(code);
 
-    getDb().insert(oauthAuthCode).values({
-        codeHash,
-        clientId: params.clientId,
-        userId: params.userId,
-        redirectUri: params.redirectUri,
-        scopes: JSON.stringify(grantedScopes),
-        codeChallenge: params.codeChallenge,
-        expiresAt: Date.now() + AUTH_CODE_TTL_MS,
-        usedAt: null,
-    }).run();
+    getDb()
+        .insert(oauthAuthCode)
+        .values({
+            codeHash,
+            clientId: params.clientId,
+            userId: params.userId,
+            redirectUri: params.redirectUri,
+            scopes: JSON.stringify(grantedScopes),
+            codeChallenge: params.codeChallenge,
+            expiresAt: Date.now() + AUTH_CODE_TTL_MS,
+            usedAt: null,
+        })
+        .run();
 
-    return { code,
-        grantedScopes };
+    return { code, grantedScopes };
 }
 
 export async function exchangeAuthorizationCode(params: {
@@ -253,11 +278,7 @@ export async function exchangeAuthorizationCode(params: {
     const codeHash = sha256Hex(params.code);
     const now = Date.now();
 
-    const row = db
-        .select()
-        .from(oauthAuthCode)
-        .where(eq(oauthAuthCode.codeHash, codeHash))
-        .get();
+    const row = db.select().from(oauthAuthCode).where(eq(oauthAuthCode.codeHash, codeHash)).get();
 
     if (!row) {
         throw new OAuthError("invalid_grant", "Invalid authorization code");
@@ -279,7 +300,10 @@ export async function exchangeAuthorizationCode(params: {
     const rawScopes: ApiScope[] = JSON.parse(row.scopes);
     const effectiveScopes = intersectAllowedScopes(rawScopes, settings.apiAllowedScopes);
     if (effectiveScopes.length === 0) {
-        throw new OAuthError("invalid_scope", "Granted scopes are no longer permitted by server settings");
+        throw new OAuthError(
+            "invalid_scope",
+            "Granted scopes are no longer permitted by server settings",
+        );
     }
 
     const accessToken = generateOpaqueToken("arbour_at");
@@ -312,26 +336,28 @@ export async function exchangeAuthorizationCode(params: {
             .returning()
             .get();
 
-        tx.insert(oauthToken).values([
-            {
-                tokenHash: sha256Hex(accessToken),
-                grantId: grant.id,
-                tokenType: "access",
-                scopes: JSON.stringify(effectiveScopes),
-                familyId,
-                expiresAt: now + ACCESS_TOKEN_TTL_MS,
-                revokedAt: null,
-            },
-            {
-                tokenHash: sha256Hex(refreshToken),
-                grantId: grant.id,
-                tokenType: "refresh",
-                scopes: JSON.stringify(effectiveScopes),
-                familyId,
-                expiresAt: now + REFRESH_TOKEN_TTL_MS,
-                revokedAt: null,
-            },
-        ]).run();
+        tx.insert(oauthToken)
+            .values([
+                {
+                    tokenHash: sha256Hex(accessToken),
+                    grantId: grant.id,
+                    tokenType: "access",
+                    scopes: JSON.stringify(effectiveScopes),
+                    familyId,
+                    expiresAt: now + ACCESS_TOKEN_TTL_MS,
+                    revokedAt: null,
+                },
+                {
+                    tokenHash: sha256Hex(refreshToken),
+                    grantId: grant.id,
+                    tokenType: "refresh",
+                    scopes: JSON.stringify(effectiveScopes),
+                    familyId,
+                    expiresAt: now + REFRESH_TOKEN_TTL_MS,
+                    revokedAt: null,
+                },
+            ])
+            .run();
     });
 
     return {
@@ -343,29 +369,18 @@ export async function exchangeAuthorizationCode(params: {
     };
 }
 
-export async function refreshAccessToken(params: {
-    refreshToken: string;
-    clientId?: string;
-}) {
+export async function refreshAccessToken(params: { refreshToken: string; clientId?: string }) {
     const db = getDb();
     const tokenHash = sha256Hex(params.refreshToken);
     const now = Date.now();
 
-    const row = db
-        .select()
-        .from(oauthToken)
-        .where(eq(oauthToken.tokenHash, tokenHash))
-        .get();
+    const row = db.select().from(oauthToken).where(eq(oauthToken.tokenHash, tokenHash)).get();
 
     if (!row || row.tokenType !== "refresh") {
         throw new OAuthError("invalid_grant", "Invalid refresh token");
     }
 
-    const grant = db
-        .select()
-        .from(oauthGrant)
-        .where(eq(oauthGrant.id, row.grantId))
-        .get();
+    const grant = db.select().from(oauthGrant).where(eq(oauthGrant.id, row.grantId)).get();
 
     if (!grant) {
         throw new OAuthError("invalid_grant", "Grant not found");
@@ -382,10 +397,7 @@ export async function refreshAccessToken(params: {
                 .set({ revokedAt: now })
                 .where(eq(oauthToken.familyId, row.familyId))
                 .run();
-            tx.update(oauthGrant)
-                .set({ revokedAt: now })
-                .where(eq(oauthGrant.id, grant.id))
-                .run();
+            tx.update(oauthGrant).set({ revokedAt: now }).where(eq(oauthGrant.id, grant.id)).run();
         });
         throw new OAuthError("invalid_grant", "Refresh token reuse detected; grant revoked");
     }
@@ -410,7 +422,10 @@ export async function refreshAccessToken(params: {
     const rawScopes: ApiScope[] = JSON.parse(row.scopes);
     const effectiveScopes = intersectAllowedScopes(rawScopes, settings.apiAllowedScopes);
     if (effectiveScopes.length === 0) {
-        throw new OAuthError("invalid_scope", "Granted scopes are no longer permitted by server settings");
+        throw new OAuthError(
+            "invalid_scope",
+            "Granted scopes are no longer permitted by server settings",
+        );
     }
 
     const newAccessToken = generateOpaqueToken("arbour_at");
@@ -420,7 +435,8 @@ export async function refreshAccessToken(params: {
     db.transaction((tx) => {
         // Atomically rotate old refresh token — if another concurrent request already
         // rotated it while we awaited settings, treat it as token reuse and revoke the family.
-        const updated = tx.update(oauthToken)
+        const updated = tx
+            .update(oauthToken)
             .set({ revokedAt: now })
             .where(and(eq(oauthToken.tokenHash, tokenHash), isNull(oauthToken.revokedAt)))
             .returning({ tokenHash: oauthToken.tokenHash })
@@ -431,40 +447,36 @@ export async function refreshAccessToken(params: {
                 .set({ revokedAt: now })
                 .where(eq(oauthToken.familyId, row.familyId))
                 .run();
-            tx.update(oauthGrant)
-                .set({ revokedAt: now })
-                .where(eq(oauthGrant.id, grant.id))
-                .run();
+            tx.update(oauthGrant).set({ revokedAt: now }).where(eq(oauthGrant.id, grant.id)).run();
             return;
         }
 
         rotated = true;
 
-        tx.update(oauthGrant)
-            .set({ lastUsedAt: now })
-            .where(eq(oauthGrant.id, grant.id))
-            .run();
+        tx.update(oauthGrant).set({ lastUsedAt: now }).where(eq(oauthGrant.id, grant.id)).run();
 
-        tx.insert(oauthToken).values([
-            {
-                tokenHash: sha256Hex(newAccessToken),
-                grantId: grant.id,
-                tokenType: "access",
-                scopes: JSON.stringify(effectiveScopes),
-                familyId: row.familyId,
-                expiresAt: now + ACCESS_TOKEN_TTL_MS,
-                revokedAt: null,
-            },
-            {
-                tokenHash: sha256Hex(newRefreshToken),
-                grantId: grant.id,
-                tokenType: "refresh",
-                scopes: JSON.stringify(effectiveScopes),
-                familyId: row.familyId,
-                expiresAt: now + REFRESH_TOKEN_TTL_MS,
-                revokedAt: null,
-            },
-        ]).run();
+        tx.insert(oauthToken)
+            .values([
+                {
+                    tokenHash: sha256Hex(newAccessToken),
+                    grantId: grant.id,
+                    tokenType: "access",
+                    scopes: JSON.stringify(effectiveScopes),
+                    familyId: row.familyId,
+                    expiresAt: now + ACCESS_TOKEN_TTL_MS,
+                    revokedAt: null,
+                },
+                {
+                    tokenHash: sha256Hex(newRefreshToken),
+                    grantId: grant.id,
+                    tokenType: "refresh",
+                    scopes: JSON.stringify(effectiveScopes),
+                    familyId: row.familyId,
+                    expiresAt: now + REFRESH_TOKEN_TTL_MS,
+                    revokedAt: null,
+                },
+            ])
+            .run();
     });
 
     if (!rotated) {
@@ -525,10 +537,7 @@ export async function verifyAccessToken(rawToken: string): Promise<VerifiedAcces
 
     // Throttled update of lastUsedAt
     if (!row.lastUsedAt || now - row.lastUsedAt > LAST_USED_UPDATE_THROTTLE_MS) {
-        db.update(oauthGrant)
-            .set({ lastUsedAt: now })
-            .where(eq(oauthGrant.id, row.grantId))
-            .run();
+        db.update(oauthGrant).set({ lastUsedAt: now }).where(eq(oauthGrant.id, row.grantId)).run();
     }
 
     return {
@@ -545,11 +554,7 @@ export function revokeToken(rawToken: string): void {
     const tokenHash = sha256Hex(rawToken);
     const now = Date.now();
 
-    const row = db
-        .select()
-        .from(oauthToken)
-        .where(eq(oauthToken.tokenHash, tokenHash))
-        .get();
+    const row = db.select().from(oauthToken).where(eq(oauthToken.tokenHash, tokenHash)).get();
 
     if (!row) {
         return; // RFC 7009: revoking an unknown token is a no-op success
@@ -570,14 +575,8 @@ export function revokeGrant(grantId: number): void {
     const db = getDb();
     const now = Date.now();
     db.transaction((tx) => {
-        tx.update(oauthGrant)
-            .set({ revokedAt: now })
-            .where(eq(oauthGrant.id, grantId))
-            .run();
-        tx.update(oauthToken)
-            .set({ revokedAt: now })
-            .where(eq(oauthToken.grantId, grantId))
-            .run();
+        tx.update(oauthGrant).set({ revokedAt: now }).where(eq(oauthGrant.id, grantId)).run();
+        tx.update(oauthToken).set({ revokedAt: now }).where(eq(oauthToken.grantId, grantId)).run();
     });
 }
 
@@ -611,5 +610,5 @@ export function listActiveGrants(): OAuthGrantSummary[] {
 }
 
 export function getAllSupportedScopes(): ApiScope[] {
-    return [ ...API_SCOPES ];
+    return [...API_SCOPES];
 }

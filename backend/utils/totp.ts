@@ -51,7 +51,13 @@ export function generateTotp(secret: string, nowMs = Date.now(), stepSeconds = 3
 /**
  * Verify a 6-digit TOTP token against a secret within ±window time steps (default ±1 = ±30s).
  */
-export function verifyTotp(token: string, secret: string | null | undefined, nowMs = Date.now(), window = 1, stepSeconds = 30): boolean {
+export function verifyTotp(
+    token: string,
+    secret: string | null | undefined,
+    nowMs = Date.now(),
+    window = 1,
+    stepSeconds = 30,
+): boolean {
     if (!token || !secret || typeof token !== "string" || !/^\d{6}$/.test(token)) {
         return false;
     }

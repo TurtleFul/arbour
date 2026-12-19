@@ -25,13 +25,13 @@ test.describe("Unmanaged stack discovery & import", () => {
                 "services:",
                 "  sleeper:",
                 "    image: busybox:stable",
-                "    command: [\"sleep\", \"300\"]",
+                '    command: ["sleep", "300"]',
                 "",
             ].join("\n");
             fs.writeFileSync(path.join(externalDir, "compose.yaml"), composeContent);
 
             // Launch an unmanaged compose project outside Arbour's stacksDir
-            const up = spawnSync("docker", [ "compose", "-p", stackName, "up", "-d" ], {
+            const up = spawnSync("docker", ["compose", "-p", stackName, "up", "-d"], {
                 cwd: externalDir,
                 encoding: "utf-8",
                 timeout: 45_000,
@@ -52,7 +52,9 @@ test.describe("Unmanaged stack discovery & import", () => {
 
             // Stack is now managed by Arbour: action bar and compose editor appear
             await expect(page.locator(".action-bar")).toBeVisible({ timeout: 20_000 });
-            await expect(page.locator(".col-right .editor-box")).toContainText("busybox:stable", { timeout: 15_000 });
+            await expect(page.locator(".col-right .editor-box")).toContainText("busybox:stable", {
+                timeout: 15_000,
+            });
 
             // Verify compose.yaml was copied into stacksDir/<stackName>/
             if (stacksDir) {

@@ -28,7 +28,7 @@ test.describe("Stack lifecycle with real Docker Compose", () => {
             "services:",
             "  worker:",
             "    image: busybox:stable",
-            "    command: [\"sh\", \"-c\", \"echo arbour-e2e-v1 && sleep 300\"]",
+            '    command: ["sh", "-c", "echo arbour-e2e-v1 && sleep 300"]',
             "",
         ].join("\n");
 
@@ -38,7 +38,7 @@ test.describe("Stack lifecycle with real Docker Compose", () => {
             "    image: busybox:stable",
             "    environment:",
             "      - E2E_MARKER=updated",
-            "    command: [\"sh\", \"-c\", \"echo arbour-e2e-v2 && sleep 300\"]",
+            '    command: ["sh", "-c", "echo arbour-e2e-v2 && sleep 300"]',
             "",
         ].join("\n");
 
@@ -55,7 +55,9 @@ test.describe("Stack lifecycle with real Docker Compose", () => {
         await page.waitForURL(new RegExp(`/compose/${stackName}`), { timeout: 30_000 });
 
         // Wait until the stack is running (Stop button visible and enabled)
-        const stopBtn = page.locator(".action-bar button[title*='Stop'], .action-bar button:has-text('Stop')").first();
+        const stopBtn = page
+            .locator(".action-bar button[title*='Stop'], .action-bar button:has-text('Stop')")
+            .first();
         await expect(stopBtn).toBeVisible({ timeout: 45_000 });
         await expect(stopBtn).toBeEnabled({ timeout: 30_000 });
 
@@ -65,13 +67,19 @@ test.describe("Stack lifecycle with real Docker Compose", () => {
         }
 
         // Verify live container logs render our marker line
-        await expect(page.locator(".log, .terminal, pre, .xterm")).toContainText("arbour-e2e-v1", { timeout: 20_000 }).catch(async () => {
-            // Fall back to checking the dedicated service log route if inline log terminal uses canvas
-            await page.goto(`${baseUrl}/log/${stackName}/worker`, { waitUntil: "domcontentloaded" });
-            await expect(page.locator("header").first()).toBeVisible({ timeout: 15_000 });
-            await page.goto(`${baseUrl}/compose/${stackName}`, { waitUntil: "domcontentloaded" });
-            await expect(stopBtn).toBeVisible({ timeout: 15_000 });
-        });
+        await expect(page.locator(".log, .terminal, pre, .xterm"))
+            .toContainText("arbour-e2e-v1", { timeout: 20_000 })
+            .catch(async () => {
+                // Fall back to checking the dedicated service log route if inline log terminal uses canvas
+                await page.goto(`${baseUrl}/log/${stackName}/worker`, {
+                    waitUntil: "domcontentloaded",
+                });
+                await expect(page.locator("header").first()).toBeVisible({ timeout: 15_000 });
+                await page.goto(`${baseUrl}/compose/${stackName}`, {
+                    waitUntil: "domcontentloaded",
+                });
+                await expect(stopBtn).toBeVisible({ timeout: 15_000 });
+            });
 
         // 2. Edit YAML and redeploy
         const editBtn = page.locator(".action-bar button").filter({ hasText: /edit/i }).first();
@@ -86,13 +94,18 @@ test.describe("Stack lifecycle with real Docker Compose", () => {
 
         // Verify updated YAML persisted across reload
         await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(page.locator(".col-right .editor-box")).toContainText("E2E_MARKER=updated", { timeout: 15_000 });
+        await expect(page.locator(".col-right .editor-box")).toContainText("E2E_MARKER=updated", {
+            timeout: 15_000,
+        });
 
         // 3. Stop the stack
         await expect(stopBtn).toBeEnabled({ timeout: 15_000 });
         await stopBtn.click();
 
-        const startBtn = page.locator(".action-bar button.btn-primary").filter({ hasText: /start/i }).first();
+        const startBtn = page
+            .locator(".action-bar button.btn-primary")
+            .filter({ hasText: /start/i })
+            .first();
         await expect(startBtn).toBeVisible({ timeout: 30_000 });
         await expect(startBtn).toBeEnabled({ timeout: 30_000 });
 
@@ -110,10 +123,14 @@ test.describe("Stack lifecycle with real Docker Compose", () => {
         await confirmDialog.locator("button.btn-danger").click();
 
         // Redirects away from /compose/<stackName>
-        await page.waitForURL((u) => !u.pathname.includes(`/compose/${stackName}`), { timeout: 30_000 });
+        await page.waitForURL((u) => !u.pathname.includes(`/compose/${stackName}`), {
+            timeout: 30_000,
+        });
 
         if (stacksDir) {
-            await expect.poll(() => fs.existsSync(path.join(stacksDir, stackName)), { timeout: 15_000 }).toBe(false);
+            await expect
+                .poll(() => fs.existsSync(path.join(stacksDir, stackName)), { timeout: 15_000 })
+                .toBe(false);
         }
     });
 });

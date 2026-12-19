@@ -1,18 +1,18 @@
 <script lang="ts">
-import { onMount } from "svelte";
-import { t } from "svelte-i18n";
-import { socketStore } from "#lib/stores/socket.svelte";
-import Terminal from "#lib/components/Terminal.svelte";
+    import { onMount } from "svelte";
+    import { t } from "svelte-i18n";
+    import { socketStore } from "#lib/stores/socket.svelte";
+    import Terminal from "#lib/components/Terminal.svelte";
 
-let enableConsole = $state(false);
-let loading = $state(true);
+    let enableConsole = $state(false);
+    let loading = $state(true);
 
-onMount(() => {
-    socketStore.emitAgent("", "checkMainTerminal", (res: { ok: boolean }) => {
-        enableConsole = res.ok;
-        loading = false;
+    onMount(() => {
+        socketStore.emitAgent("", "checkMainTerminal", (res: { ok: boolean }) => {
+            enableConsole = res.ok;
+            loading = false;
+        });
     });
-});
 </script>
 
 {#if !loading}
@@ -35,19 +35,29 @@ onMount(() => {
 {/if}
 
 <style>
-h1 { font-size: 2rem; margin: 0 0 1rem; }
-.terminal-wrap {
-    height: 410px;
-    border-radius: var(--arbour-radius);
-    overflow: hidden;
-}
-.alert {
-    background: color-mix(in srgb, var(--arbour-warning) 12%, transparent);
-    border: 1px solid var(--arbour-warning);
-    border-radius: var(--arbour-radius-lg);
-    padding: 1rem 1.25rem;
-    color: var(--arbour-text);
-}
-.alert h4 { font-size: 1rem; color: var(--arbour-warning); margin: 0 0 0.5rem; }
-.alert p { margin: 0.25rem 0; font-size: 0.9rem; }
+    h1 {
+        font-size: 2rem;
+        margin: 0 0 1rem;
+    }
+    .terminal-wrap {
+        height: 410px;
+        border-radius: var(--arbour-radius);
+        overflow: hidden;
+    }
+    .alert {
+        background: color-mix(in srgb, var(--arbour-warning) 12%, transparent);
+        border: 1px solid var(--arbour-warning);
+        border-radius: var(--arbour-radius-lg);
+        padding: 1rem 1.25rem;
+        color: var(--arbour-text);
+    }
+    .alert h4 {
+        font-size: 1rem;
+        color: var(--arbour-warning);
+        margin: 0 0 0.5rem;
+    }
+    .alert p {
+        margin: 0.25rem 0;
+        font-size: 0.9rem;
+    }
 </style>

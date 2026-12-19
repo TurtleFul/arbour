@@ -3,8 +3,13 @@ import { Stack } from "../stack";
 import type { ArbourServer } from "../arbour-server";
 import { ValidationError } from "../util-server";
 import {
-    RUNNING, RUNNING_AND_EXITED, UNHEALTHY,
-    EXITED, UNKNOWN, CREATED_FILE, CREATED_STACK,
+    RUNNING,
+    RUNNING_AND_EXITED,
+    UNHEALTHY,
+    EXITED,
+    UNKNOWN,
+    CREATED_FILE,
+    CREATED_STACK,
 } from "../../common/util-common";
 import path from "path";
 import os from "os";
@@ -18,7 +23,11 @@ function setStatus(stack: Stack, status: number) {
     (stack as unknown as { _status: number })._status = status;
 }
 
-function setFlag(stack: Stack, flag: "_imageUpdatesAvailable" | "_recreateNecessary", value: boolean) {
+function setFlag(
+    stack: Stack,
+    flag: "_imageUpdatesAvailable" | "_recreateNecessary",
+    value: boolean,
+) {
     (stack as unknown as Record<string, boolean>)[flag] = value;
 }
 
@@ -33,17 +42,32 @@ describe("Stack.validate() — name check", () => {
     });
 
     test("rejects spaces", async () => {
-        const stack = new Stack(mockServer(), "my stack", "services:\n  web:\n    image: nginx", "");
+        const stack = new Stack(
+            mockServer(),
+            "my stack",
+            "services:\n  web:\n    image: nginx",
+            "",
+        );
         await expect(stack.validate()).rejects.toBeInstanceOf(ValidationError);
     });
 
     test("rejects dots", async () => {
-        const stack = new Stack(mockServer(), "my.stack", "services:\n  web:\n    image: nginx", "");
+        const stack = new Stack(
+            mockServer(),
+            "my.stack",
+            "services:\n  web:\n    image: nginx",
+            "",
+        );
         await expect(stack.validate()).rejects.toBeInstanceOf(ValidationError);
     });
 
     test("rejects @ and ! characters", async () => {
-        const stack = new Stack(mockServer(), "my@stack!", "services:\n  web:\n    image: nginx", "");
+        const stack = new Stack(
+            mockServer(),
+            "my@stack!",
+            "services:\n  web:\n    image: nginx",
+            "",
+        );
         await expect(stack.validate()).rejects.toBeInstanceOf(ValidationError);
     });
 
@@ -63,7 +87,12 @@ describe("Stack.validate() — name check", () => {
     });
 
     test("accepts hyphens and underscores", async () => {
-        const stack = new Stack(mockServer(), "my-valid_stack", "services:\n  web:\n    image: nginx", "");
+        const stack = new Stack(
+            mockServer(),
+            "my-valid_stack",
+            "services:\n  web:\n    image: nginx",
+            "",
+        );
         try {
             await stack.validate();
         } catch (e) {
@@ -72,7 +101,12 @@ describe("Stack.validate() — name check", () => {
     });
 
     test("accepts digits", async () => {
-        const stack = new Stack(mockServer(), "stack123", "services:\n  web:\n    image: nginx", "");
+        const stack = new Stack(
+            mockServer(),
+            "stack123",
+            "services:\n  web:\n    image: nginx",
+            "",
+        );
         try {
             await stack.validate();
         } catch (e) {
@@ -101,7 +135,12 @@ describe("Stack.validate() — YAML check", () => {
 
 describe("Stack.validate() — .env format check", () => {
     test("rejects single line without = sign", async () => {
-        const stack = new Stack(mockServer(), "valid", "services:\n  web:\n    image: nginx", "INVALID_NO_EQUALS");
+        const stack = new Stack(
+            mockServer(),
+            "valid",
+            "services:\n  web:\n    image: nginx",
+            "INVALID_NO_EQUALS",
+        );
         await expect(stack.validate()).rejects.toBeInstanceOf(ValidationError);
     });
 
@@ -115,7 +154,12 @@ describe("Stack.validate() — .env format check", () => {
     });
 
     test("accepts valid KEY=VALUE env", async () => {
-        const stack = new Stack(mockServer(), "valid", "services:\n  web:\n    image: nginx", "FOO=bar");
+        const stack = new Stack(
+            mockServer(),
+            "valid",
+            "services:\n  web:\n    image: nginx",
+            "FOO=bar",
+        );
         try {
             await stack.validate();
         } catch (e) {
@@ -125,7 +169,12 @@ describe("Stack.validate() — .env format check", () => {
 
     test("accepts multiline env without =", async () => {
         // single line without = throws, but multiline (even if lines lack =) passes the check
-        const stack = new Stack(mockServer(), "valid", "services:\n  web:\n    image: nginx", "NO_EQUALS\nFOO=bar");
+        const stack = new Stack(
+            mockServer(),
+            "valid",
+            "services:\n  web:\n    image: nginx",
+            "NO_EQUALS\nFOO=bar",
+        );
         try {
             await stack.validate();
         } catch (e) {
@@ -269,8 +318,12 @@ describe("Stack.getSimpleData()", () => {
 describe("Stack.save()", () => {
     test("creates stack directory and files on isAdd=true", async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
-        const stack = new Stack(mockServer(tmpDir), "myapp",
-            "services:\n  web:\n    image: nginx:latest\n", "FOO=bar");
+        const stack = new Stack(
+            mockServer(tmpDir),
+            "myapp",
+            "services:\n  web:\n    image: nginx:latest\n",
+            "FOO=bar",
+        );
 
         // validate() shells out to docker — mock it so this test has no external deps
         const validateSpy = spyOn(Stack.prototype, "validate").mockImplementation(async () => {});
@@ -291,8 +344,7 @@ describe("Stack.save()", () => {
             expect(files.some((f) => f.endsWith(".tmp"))).toBe(false);
         } finally {
             validateSpy.mockRestore();
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -300,19 +352,28 @@ describe("Stack.save()", () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
         const stackDir = path.join(tmpDir, "myapp");
         fs.mkdirSync(stackDir);
-        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx:1\n");
+        fs.writeFileSync(
+            path.join(stackDir, "compose.yaml"),
+            "services:\n  web:\n    image: nginx:1\n",
+        );
         fs.writeFileSync(path.join(stackDir, ".env"), "SECRET=keep-me\n");
 
         const validateSpy = spyOn(Stack.prototype, "validate").mockImplementation(async () => {});
         try {
-            const stack = new Stack(mockServer(tmpDir), "myapp", "services:\n  web:\n    image: nginx:2\n", undefined);
+            const stack = new Stack(
+                mockServer(tmpDir),
+                "myapp",
+                "services:\n  web:\n    image: nginx:2\n",
+                undefined,
+            );
             await stack.save(false);
-            expect(fs.readFileSync(path.join(stackDir, "compose.yaml"), "utf-8")).toContain("nginx:2");
+            expect(fs.readFileSync(path.join(stackDir, "compose.yaml"), "utf-8")).toContain(
+                "nginx:2",
+            );
             expect(fs.readFileSync(path.join(stackDir, ".env"), "utf-8")).toBe("SECRET=keep-me\n");
         } finally {
             validateSpy.mockRestore();
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -320,61 +381,74 @@ describe("Stack.save()", () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
         const stackDir = path.join(tmpDir, "broken");
         fs.mkdirSync(stackDir);
-        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx\n");
+        fs.writeFileSync(
+            path.join(stackDir, "compose.yaml"),
+            "services:\n  web:\n    image: nginx\n",
+        );
 
         const stack = new Stack(mockServer(tmpDir), "broken");
-        const downSpy = spyOn(stack as unknown as { runComposeHeadless: () => Promise<never> }, "runComposeHeadless")
-            .mockImplementation(async () => {
-                throw new Error("docker compose down failed");
-            });
+        const downSpy = spyOn(
+            stack as unknown as { runComposeHeadless: () => Promise<never> },
+            "runComposeHeadless",
+        ).mockImplementation(async () => {
+            throw new Error("docker compose down failed");
+        });
 
         try {
             await stack.deleteHeadless({ forceCleanup: true });
             expect(fs.existsSync(stackDir)).toBe(false);
         } finally {
             downSpy.mockRestore();
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
     test("throws ValidationError if name already exists on isAdd=true", async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
         fs.mkdirSync(path.join(tmpDir, "existing"));
-        const stack = new Stack(mockServer(tmpDir), "existing",
-            "services:\n  web:\n    image: nginx\n", "");
+        const stack = new Stack(
+            mockServer(tmpDir),
+            "existing",
+            "services:\n  web:\n    image: nginx\n",
+            "",
+        );
 
         try {
             await expect(stack.save(true)).rejects.toBeInstanceOf(ValidationError);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
     test("throws ValidationError if stack not found on isAdd=false", async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
-        const stack = new Stack(mockServer(tmpDir), "nonexistent",
-            "services:\n  web:\n    image: nginx\n", "");
+        const stack = new Stack(
+            mockServer(tmpDir),
+            "nonexistent",
+            "services:\n  web:\n    image: nginx\n",
+            "",
+        );
 
         try {
             await expect(stack.save(false)).rejects.toBeInstanceOf(ValidationError);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
     test("removes the newly-created folder when validation fails (isAdd=true)", async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
-        const stack = new Stack(mockServer(tmpDir), "badapp",
-            "services:\n  web:\n    image: nginx\n", "");
+        const stack = new Stack(
+            mockServer(tmpDir),
+            "badapp",
+            "services:\n  web:\n    image: nginx\n",
+            "",
+        );
 
         // Simulate `docker compose config` rejecting the stack.
-        const validateSpy = spyOn(Stack.prototype, "validate")
-            .mockImplementation(async () => {
-                throw new ValidationError("invalid compose");
-            });
+        const validateSpy = spyOn(Stack.prototype, "validate").mockImplementation(async () => {
+            throw new ValidationError("invalid compose");
+        });
 
         try {
             await expect(stack.save(true)).rejects.toBeInstanceOf(ValidationError);
@@ -382,20 +456,22 @@ describe("Stack.save()", () => {
             expect(fs.existsSync(path.join(tmpDir, "badapp"))).toBe(false);
         } finally {
             validateSpy.mockRestore();
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
     test("does not write compose files when validation fails (isAdd=true)", async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
-        const stack = new Stack(mockServer(tmpDir), "badapp2",
-            "services:\n  web:\n    image: nginx\n", "FOO=bar");
+        const stack = new Stack(
+            mockServer(tmpDir),
+            "badapp2",
+            "services:\n  web:\n    image: nginx\n",
+            "FOO=bar",
+        );
 
-        const validateSpy = spyOn(Stack.prototype, "validate")
-            .mockImplementation(async () => {
-                throw new ValidationError("invalid compose");
-            });
+        const validateSpy = spyOn(Stack.prototype, "validate").mockImplementation(async () => {
+            throw new ValidationError("invalid compose");
+        });
 
         try {
             await expect(stack.save(true)).rejects.toBeInstanceOf(ValidationError);
@@ -403,8 +479,7 @@ describe("Stack.save()", () => {
             expect(fs.existsSync(path.join(tmpDir, "badapp2", ".env"))).toBe(false);
         } finally {
             validateSpy.mockRestore();
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -412,14 +487,20 @@ describe("Stack.save()", () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
         const stackDir = path.join(tmpDir, "existing");
         fs.mkdirSync(stackDir);
-        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx\n");
-        const stack = new Stack(mockServer(tmpDir), "existing",
-            "services:\n  web:\n    image: nginx\n", "");
+        fs.writeFileSync(
+            path.join(stackDir, "compose.yaml"),
+            "services:\n  web:\n    image: nginx\n",
+        );
+        const stack = new Stack(
+            mockServer(tmpDir),
+            "existing",
+            "services:\n  web:\n    image: nginx\n",
+            "",
+        );
 
-        const validateSpy = spyOn(Stack.prototype, "validate")
-            .mockImplementation(async () => {
-                throw new ValidationError("invalid compose");
-            });
+        const validateSpy = spyOn(Stack.prototype, "validate").mockImplementation(async () => {
+            throw new ValidationError("invalid compose");
+        });
 
         try {
             await expect(stack.save(false)).rejects.toBeInstanceOf(ValidationError);
@@ -428,8 +509,7 @@ describe("Stack.save()", () => {
             expect(fs.existsSync(path.join(stackDir, "compose.yaml"))).toBe(true);
         } finally {
             validateSpy.mockRestore();
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 });
@@ -443,12 +523,13 @@ describe("Stack path traversal protection", () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
         try {
             const server = mockServer(tmpDir);
-            for (const badName of [ "../data", "../../etc", "foo/bar", "", "..", "." ]) {
-                await expect(Stack.getStack(server, badName, false)).rejects.toBeInstanceOf(ValidationError);
+            for (const badName of ["../data", "../../etc", "foo/bar", "", "..", "."]) {
+                await expect(Stack.getStack(server, badName, false)).rejects.toBeInstanceOf(
+                    ValidationError,
+                );
             }
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -458,12 +539,16 @@ describe("Stack path traversal protection", () => {
         fs.mkdirSync(stacksDir);
         const escapedDir = path.join(tmpDir, "escaped");
         try {
-            const stack = new Stack(mockServer(stacksDir), "../escaped", "services:\n  web:\n    image: nginx\n", "");
+            const stack = new Stack(
+                mockServer(stacksDir),
+                "../escaped",
+                "services:\n  web:\n    image: nginx\n",
+                "",
+            );
             await expect(stack.save(true)).rejects.toBeInstanceOf(ValidationError);
             expect(fs.existsSync(escapedDir)).toBe(false);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -474,8 +559,7 @@ describe("Stack path traversal protection", () => {
             const fakeSocket = { endpoint: "" } as never;
             await expect(stack.delete(fakeSocket)).rejects.toBeInstanceOf(ValidationError);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 });
@@ -495,27 +579,29 @@ describe("Stack.withStackLock & autoUpdateService safety", () => {
             return 2;
         });
 
-        const [ r1, r2 ] = await Promise.all([ p1, p2 ]);
+        const [r1, r2] = await Promise.all([p1, p2]);
         expect(r1).toBe(1);
         expect(r2).toBe(2);
-        expect(order).toEqual([ "start-1", "end-1", "start-2", "end-2" ]);
+        expect(order).toEqual(["start-1", "end-1", "start-2", "end-2"]);
     });
 
     test("autoUpdateService skips stopped services instead of starting them", async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "arbour-test-"));
         const stackDir = path.join(tmpDir, "stopped-app");
         fs.mkdirSync(stackDir);
-        fs.writeFileSync(path.join(stackDir, "compose.yaml"), "services:\n  web:\n    image: nginx:latest\n");
+        fs.writeFileSync(
+            path.join(stackDir, "compose.yaml"),
+            "services:\n  web:\n    image: nginx:latest\n",
+        );
         try {
             const stack = new Stack(mockServer(tmpDir), "stopped-app");
-            (stack as unknown as { _services: Map<string, { state: string }> })._services = new Map([
-                [ "web", { state: "exited" }],
-            ]);
+            (stack as unknown as { _services: Map<string, { state: string }> })._services = new Map(
+                [["web", { state: "exited" }]],
+            );
             const updated = await stack.autoUpdateService("web");
             expect(updated).toBe(false);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -531,11 +617,15 @@ describe("Stack.withStackLock & autoUpdateService safety", () => {
         fs.symlinkSync(outsideDir, path.join(stacksDir, "linked"));
 
         try {
-            const stack = new Stack(mockServer(stacksDir), "linked", "services:\n  web:\n    image: nginx\n", "");
+            const stack = new Stack(
+                mockServer(stacksDir),
+                "linked",
+                "services:\n  web:\n    image: nginx\n",
+                "",
+            );
             await expect(stack.save(false)).rejects.toBeInstanceOf(ValidationError);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -545,8 +635,7 @@ describe("Stack.withStackLock & autoUpdateService safety", () => {
             const stack = new Stack(mockServer(tmpDir), "external-stack");
             await expect(stack.deleteHeadless()).rejects.toBeInstanceOf(ValidationError);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
@@ -555,10 +644,11 @@ describe("Stack.withStackLock & autoUpdateService safety", () => {
         try {
             const stack = new Stack(mockServer(tmpDir), "myapp");
             const fakeSocket = { endpoint: "" } as never;
-            await expect(stack.joinContainerTerminal(fakeSocket, "web", "rm")).rejects.toBeInstanceOf(ValidationError);
+            await expect(
+                stack.joinContainerTerminal(fakeSocket, "web", "rm"),
+            ).rejects.toBeInstanceOf(ValidationError);
         } finally {
-            fs.rmSync(tmpDir, { recursive: true,
-                force: true });
+            fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 });

@@ -14,14 +14,14 @@ interface GitHubRelease {
 
 class CheckVersion {
     version = packageJSON.version;
-    latestVersion? : string;
-    interval? : NodeJS.Timeout;
+    latestVersion?: string;
+    interval?: NodeJS.Timeout;
     private stopped = false;
 
     async startInterval() {
         this.stopped = false;
         const check = async () => {
-            if (this.stopped || await Settings.get("checkUpdate") === false) {
+            if (this.stopped || (await Settings.get("checkUpdate")) === false) {
                 return;
             }
 
@@ -29,7 +29,7 @@ class CheckVersion {
 
             try {
                 const res = await fetch(RELEASES_URL, {
-                    headers: { "Accept": "application/vnd.github+json" },
+                    headers: { Accept: "application/vnd.github+json" },
                     signal: AbortSignal.timeout(10_000),
                 });
 
@@ -38,7 +38,7 @@ class CheckVersion {
                     return;
                 }
 
-                const data = await res.json() as GitHubRelease;
+                const data = (await res.json()) as GitHubRelease;
 
                 if (process.env.TEST_CHECK_VERSION === "1") {
                     this.latestVersion = "1000.0.0";

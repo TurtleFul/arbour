@@ -15,8 +15,8 @@ export default defineConfig({
     retries: isCI ? 2 : 0,
     workers: 1,
     reporter: isCI
-        ? [[ "github" ], [ "html", { open: "never" }]]
-        : [[ "list" ], [ "html", { open: "never" }]],
+        ? [["github"], ["html", { open: "never" }]]
+        : [["list"], ["html", { open: "never" }]],
     use: {
         viewport: {
             width: 1280,
@@ -35,7 +35,7 @@ export default defineConfig({
             name: "chromium",
             testMatch: /.*\.pw\.ts/,
             testIgnore: /auth\.pw\.ts/,
-            dependencies: [ "setup" ],
+            dependencies: ["setup"],
             use: {
                 ...devices["Desktop Chrome"],
                 storageState: AUTH_STATE_PATH,

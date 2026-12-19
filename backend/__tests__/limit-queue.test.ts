@@ -6,7 +6,7 @@ describe("LimitQueue", () => {
         const q = new LimitQueue<number>(3);
         q.pushItem(1);
         q.pushItem(2);
-        expect([ ...q ]).toEqual([ 1, 2 ]);
+        expect([...q]).toEqual([1, 2]);
         expect(q.length).toBe(2);
     });
 
@@ -16,16 +16,16 @@ describe("LimitQueue", () => {
         q.pushItem(2);
         q.pushItem(3);
         q.pushItem(4);
-        expect([ ...q ]).toEqual([ 2, 3, 4 ]);
+        expect([...q]).toEqual([2, 3, 4]);
         expect(q.length).toBe(3);
     });
 
     test("keeps evicting as more items are pushed", () => {
         const q = new LimitQueue<number>(2);
-        for (const n of [ 1, 2, 3, 4, 5 ]) {
+        for (const n of [1, 2, 3, 4, 5]) {
             q.pushItem(n);
         }
-        expect([ ...q ]).toEqual([ 4, 5 ]);
+        expect([...q]).toEqual([4, 5]);
     });
 
     test("calls onExceed with the evicted item", () => {
@@ -35,8 +35,8 @@ describe("LimitQueue", () => {
         q.pushItem("a");
         q.pushItem("b");
         q.pushItem("c");
-        expect(evicted).toEqual([ "a", "b" ]);
-        expect([ ...q ]).toEqual([ "c" ]);
+        expect(evicted).toEqual(["a", "b"]);
+        expect([...q]).toEqual(["c"]);
     });
 
     test("does not call onExceed while under the limit", () => {
@@ -53,10 +53,10 @@ describe("LimitQueue", () => {
         q.pushItem("aaaa"); // 4
         q.pushItem("bbbb"); // 8
         q.pushItem("cccc"); // 12 -> evicts "aaaa", leaves 8
-        expect([ ...q ]).toEqual([ "bbbb", "cccc" ]);
+        expect([...q]).toEqual(["bbbb", "cccc"]);
 
         // Single oversized chunk still stays as the sole entry (length > 1 guard)
         q.pushItem("0123456789012345");
-        expect([ ...q ]).toEqual([ "0123456789012345" ]);
+        expect([...q]).toEqual(["0123456789012345"]);
     });
 });

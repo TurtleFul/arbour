@@ -3,5 +3,5 @@ import type { AgentSocket } from "../common/agent-socket";
 import type { ArbourSocket } from "./util-server";
 
 export abstract class AgentSocketHandler {
-    abstract create(socket : ArbourSocket, server : ArbourServer, agentSocket : AgentSocket): void;
+    abstract create(socket: ArbourSocket, server: ArbourServer, agentSocket: AgentSocket): void;
 }

@@ -8,18 +8,16 @@ import { log } from "./log";
 import { exec } from "./spawn";
 
 export class AgentMaintenance {
-
-    constructor(protected server: ArbourServer) {
-    }
+    constructor(protected server: ArbourServer) {}
 
     async getContainerData(): Promise<DockerArtefactData> {
         const containerData: DockerArtefactData = {
             info: DockerArtefactInfos.Container,
-            data: []
+            data: [],
         };
 
         try {
-            const res = await exec("docker", [ "ps", "--all", "--format", "json" ]);
+            const res = await exec("docker", ["ps", "--all", "--format", "json"]);
 
             if (!res.stdout) {
                 return containerData;
@@ -38,11 +36,11 @@ export class AgentMaintenance {
                             Names: containerInfo.Names,
                             Image: containerInfo.Image,
                             Created: containerInfo.CreatedAt,
-                            Status: containerInfo.Status
+                            Status: containerInfo.Status,
                         },
                         dangling: containerInfo.Status.startsWith("Exited"),
                         danglingLabel: "stopped",
-                        excludedActions: []
+                        excludedActions: [],
                     });
                 }
             }
@@ -56,11 +54,11 @@ export class AgentMaintenance {
     async getImageData(): Promise<DockerArtefactData> {
         const imageData: DockerArtefactData = {
             info: DockerArtefactInfos.Image,
-            data: []
+            data: [],
         };
 
         try {
-            const res = await exec("docker", [ "image", "ls", "--format", "json" ]);
+            const res = await exec("docker", ["image", "ls", "--format", "json"]);
 
             if (!res.stdout) {
                 return imageData;
@@ -80,12 +78,12 @@ export class AgentMaintenance {
                         actionIds: { pull: nameWithTag },
                         values: {
                             Name: nameWithTag,
-                            Created: [ imageInfo.CreatedSince, imageInfo.CreatedAt ],
-                            Size: [ imageInfo.Size, this.getByteSize(imageInfo.Size) ]
+                            Created: [imageInfo.CreatedSince, imageInfo.CreatedAt],
+                            Size: [imageInfo.Size, this.getByteSize(imageInfo.Size)],
                         },
                         dangling: imageInfo.Containers === "0",
                         danglingLabel: noneTag ? "dangling" : "unused",
-                        excludedActions: noneTag ? [ DockerArtefactAction.Pull ] : []
+                        excludedActions: noneTag ? [DockerArtefactAction.Pull] : [],
                     });
                 }
             }
@@ -99,19 +97,25 @@ export class AgentMaintenance {
     async getNetworkData(): Promise<DockerArtefactData> {
         const networkData: DockerArtefactData = {
             info: DockerArtefactInfos.Network,
-            data: []
+            data: [],
         };
 
-        const defaultNetworks = new Set([ "bridge", "host", "none" ]);
+        const defaultNetworks = new Set(["bridge", "host", "none"]);
 
         try {
-            const res = await exec("docker", [ "network", "ls", "--format", "json" ]);
+            const res = await exec("docker", ["network", "ls", "--format", "json"]);
 
             if (!res.stdout) {
                 return networkData;
             }
 
-            const networkInfos: { ID: string; Name: string; CreatedAt: string; Driver: string; Scope: string }[] = [];
+            const networkInfos: {
+                ID: string;
+                Name: string;
+                CreatedAt: string;
+                Driver: string;
+                Scope: string;
+            }[] = [];
             for (const line of res.stdout.split("\n")) {
                 if (line !== "") {
                     networkInfos.push(JSON.parse(line));
@@ -127,7 +131,13 @@ export class AgentMaintenance {
             const BATCH_SIZE = 50;
             for (let i = 0; i < idsToInspect.length; i += BATCH_SIZE) {
                 const batch = idsToInspect.slice(i, i + BATCH_SIZE);
-                const inspectRes = await exec("docker", [ "network", "inspect", "--format", "json", ...batch ]);
+                const inspectRes = await exec("docker", [
+                    "network",
+                    "inspect",
+                    "--format",
+                    "json",
+                    ...batch,
+                ]);
                 if (inspectRes.exitCode === 0 && inspectRes.stdout) {
                     const parsed = JSON.parse(inspectRes.stdout);
                     if (Array.isArray(parsed)) {
@@ -154,11 +164,11 @@ export class AgentMaintenance {
                         Name: networkInfo.Name,
                         Created: networkInfo.CreatedAt,
                         Driver: networkInfo.Driver,
-                        Scope: networkInfo.Scope
+                        Scope: networkInfo.Scope,
                     },
                     dangling: Object.keys(inspectData?.Containers ?? {}).length === 0,
                     danglingLabel: "dangling",
-                    excludedActions: []
+                    excludedActions: [],
                 });
             }
         } catch (e) {
@@ -171,13 +181,13 @@ export class AgentMaintenance {
     async getVolumeData(): Promise<DockerArtefactData> {
         const volumeData: DockerArtefactData = {
             info: DockerArtefactInfos.Volume,
-            data: []
+            data: [],
         };
 
         try {
-            const [ danglingRes, res ] = await Promise.all([
-                exec("docker", [ "volume", "ls", "--format", "json", "-f", "dangling=true" ]),
-                exec("docker", [ "volume", "ls", "--format", "json" ]),
+            const [danglingRes, res] = await Promise.all([
+                exec("docker", ["volume", "ls", "--format", "json", "-f", "dangling=true"]),
+                exec("docker", ["volume", "ls", "--format", "json"]),
             ]);
 
             const danglingVolumes = new Set<string>();
@@ -207,7 +217,13 @@ export class AgentMaintenance {
             const BATCH_SIZE = 50;
             for (let i = 0; i < namesToInspect.length; i += BATCH_SIZE) {
                 const batch = namesToInspect.slice(i, i + BATCH_SIZE);
-                const inspectRes = await exec("docker", [ "volume", "inspect", "--format", "json", ...batch ]);
+                const inspectRes = await exec("docker", [
+                    "volume",
+                    "inspect",
+                    "--format",
+                    "json",
+                    ...batch,
+                ]);
                 if (inspectRes.exitCode === 0 && inspectRes.stdout) {
                     const parsed = JSON.parse(inspectRes.stdout);
                     if (Array.isArray(parsed)) {
@@ -231,11 +247,11 @@ export class AgentMaintenance {
                         Created: inspectData.CreatedAt ?? "",
                         Driver: volumeInfo.Driver,
                         Scope: volumeInfo.Scope,
-                        Size: [ volumeInfo.Size, this.getByteSize(volumeInfo.Size) ]
+                        Size: [volumeInfo.Size, this.getByteSize(volumeInfo.Size)],
                     },
                     dangling: danglingVolumes.has(volumeInfo.Name),
                     danglingLabel: "dangling",
-                    excludedActions: []
+                    excludedActions: [],
                 });
             }
         } catch (e) {
@@ -246,23 +262,28 @@ export class AgentMaintenance {
     }
 
     async getNetworkInspect(networkId: string): Promise<NetworkInspectData> {
-        const res = await exec("docker", [ "network", "inspect", "--format", "json", networkId ]);
+        const res = await exec("docker", ["network", "inspect", "--format", "json", networkId]);
 
         if (!res.stdout) {
             throw new Error(`No inspect data for network ${networkId}`);
         }
 
         const parsed = JSON.parse(res.stdout);
-        const raw = (Array.isArray(parsed) ? parsed[0] : undefined) as {
-            Id?: string;
-            Name?: string;
-            Driver?: string;
-            Scope?: string;
-            Internal?: boolean;
-            EnableIPv6?: boolean;
-            IPAM?: { Config?: { Subnet?: string; Gateway?: string }[] };
-            Containers?: Record<string, { Name: string; IPv4Address: string; IPv6Address: string; MacAddress: string }> | null;
-        } | undefined;
+        const raw = (Array.isArray(parsed) ? parsed[0] : undefined) as
+            | {
+                  Id?: string;
+                  Name?: string;
+                  Driver?: string;
+                  Scope?: string;
+                  Internal?: boolean;
+                  EnableIPv6?: boolean;
+                  IPAM?: { Config?: { Subnet?: string; Gateway?: string }[] };
+                  Containers?: Record<
+                      string,
+                      { Name: string; IPv4Address: string; IPv6Address: string; MacAddress: string }
+                  > | null;
+              }
+            | undefined;
 
         if (!raw) {
             throw new Error(`No inspect data for network ${networkId}`);
@@ -295,15 +316,24 @@ export class AgentMaintenance {
     async prune(socket: ArbourSocket, artefact: string, all: boolean) {
         const terminalName = getAgentMaintenanceTerminalName(socket.endpoint);
 
-        const dockerParams = [ artefact, "prune", "-f" ];
+        const dockerParams = [artefact, "prune", "-f"];
         if (all) {
             dockerParams.push("-a");
         }
 
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", dockerParams, "");
+        let exitCode = await Terminal.exec(
+            this.server,
+            socket,
+            terminalName,
+            "docker",
+            dockerParams,
+            "",
+        );
 
         if (exitCode !== 0) {
-            throw new Error("Failed to prune, please check the terminal output for more information.");
+            throw new Error(
+                "Failed to prune, please check the terminal output for more information.",
+            );
         }
 
         return exitCode;
@@ -312,15 +342,24 @@ export class AgentMaintenance {
     async remove(socket: ArbourSocket, artefact: string, ids: string[]) {
         const terminalName = getAgentMaintenanceTerminalName(socket.endpoint);
 
-        const dockerParams = [ artefact, "rm" ];
+        const dockerParams = [artefact, "rm"];
         for (const id of ids) {
             dockerParams.push(id);
         }
 
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", dockerParams, "");
+        let exitCode = await Terminal.exec(
+            this.server,
+            socket,
+            terminalName,
+            "docker",
+            dockerParams,
+            "",
+        );
 
         if (exitCode !== 0) {
-            throw new Error("Failed to delete, please check the terminal output for more information.");
+            throw new Error(
+                "Failed to delete, please check the terminal output for more information.",
+            );
         }
 
         return exitCode;
@@ -331,7 +370,14 @@ export class AgentMaintenance {
 
         let overallExitCode = 0;
         for (const id of ids) {
-            let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "image", "pull", id ], "");
+            let exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["image", "pull", id],
+                "",
+            );
 
             if (exitCode !== 0) {
                 overallExitCode = exitCode;
@@ -339,7 +385,9 @@ export class AgentMaintenance {
         }
 
         if (overallExitCode !== 0) {
-            throw new Error("Failed to update image(s), please check the terminal output for more information.");
+            throw new Error(
+                "Failed to update image(s), please check the terminal output for more information.",
+            );
         }
 
         return overallExitCode;
@@ -348,7 +396,7 @@ export class AgentMaintenance {
     async systemPrune(socket: ArbourSocket, all: boolean, volumes: boolean) {
         const terminalName = getAgentMaintenanceTerminalName(socket.endpoint);
 
-        const dockerParams = [ "system", "prune", "-f" ];
+        const dockerParams = ["system", "prune", "-f"];
         if (all) {
             dockerParams.push("-a");
         }
@@ -356,10 +404,19 @@ export class AgentMaintenance {
             dockerParams.push("--volumes");
         }
 
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", dockerParams, "");
+        let exitCode = await Terminal.exec(
+            this.server,
+            socket,
+            terminalName,
+            "docker",
+            dockerParams,
+            "",
+        );
 
         if (exitCode !== 0) {
-            throw new Error("Failed to prune, please check the terminal output for more information.");
+            throw new Error(
+                "Failed to prune, please check the terminal output for more information.",
+            );
         }
 
         return exitCode;

@@ -1,7 +1,18 @@
 ############################################
-# System base: Bun + Docker CLI + skopeo + dumb-init
+# Builder: compile backend into standalone binary (Bun 1.5 AOT)
 ############################################
-FROM oven/bun:1.4.5-debian AS system-base
+FROM oven/bun:1.5.0-debian AS builder
+WORKDIR /app
+COPY package.json bun.lock tsconfig.json ./
+RUN bun install --frozen-lockfile
+COPY backend ./backend
+COPY common ./common
+RUN bun compile ./backend/index.ts --outfile /app/arbour
+
+############################################
+# System base: Debian Trixie + Docker CLI + skopeo + dumb-init
+############################################
+FROM debian:trixie-slim AS system-base
 RUN apt-get update && apt-get install --yes --no-install-recommends \
         ca-certificates \
         curl \
@@ -21,25 +32,17 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ############################################
-# Production-only deps
-############################################
-FROM system-base AS deps-prod
-WORKDIR /app
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production
-
-############################################
 # Release image (frontend-dist must be pre-built in build context)
 ############################################
 FROM system-base AS release
 WORKDIR /app
-COPY --from=deps-prod /app/node_modules ./node_modules
-COPY . .
+COPY --from=builder /app/arbour ./arbour
+COPY frontend-dist ./frontend-dist
 RUN mkdir -p ./data
 
 VOLUME /app/data
 EXPOSE 5001
 HEALTHCHECK --interval=60s --timeout=30s --start-period=60s --retries=5 \
-    CMD bun /app/extra/healthcheck.ts
+    CMD ["/app/arbour", "--healthcheck"]
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
-CMD ["bun", "./backend/index.ts"]
+CMD ["/app/arbour"]

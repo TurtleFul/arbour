@@ -1,11 +1,11 @@
 <script lang="ts">
-import type { Snippet } from "svelte";
-import { t } from "svelte-i18n";
-import { socketStore } from "#lib/stores/socket.svelte";
-import StackList from "#lib/components/StackList.svelte";
-import Icon from "#lib/components/Icon.svelte";
+    import type { Snippet } from "svelte";
+    import { t } from "svelte-i18n";
+    import { socketStore } from "#lib/stores/socket.svelte";
+    import StackList from "#lib/components/StackList.svelte";
+    import Icon from "#lib/components/Icon.svelte";
 
-const { children } : { children: Snippet } = $props();
+    const { children }: { children: Snippet } = $props();
 </script>
 
 <div class="container-fluid">
@@ -14,7 +14,8 @@ const { children } : { children: Snippet } = $props();
             <div class="col-12 col-md-4 col-xl-3">
                 <div>
                     <a href="/compose" class="btn btn-primary mb-3">
-                        <Icon name="plus" /> {$t("compose")}
+                        <Icon name="plus" />
+                        {$t("compose")}
                     </a>
                 </div>
                 <StackList embedded={true} />
@@ -28,5 +29,7 @@ const { children } : { children: Snippet } = $props();
 </div>
 
 <style>
-.container-fluid { width: 98%; }
+    .container-fluid {
+        width: 98%;
+    }
 </style>

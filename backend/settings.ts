@@ -5,7 +5,6 @@ import { eq, inArray } from "drizzle-orm";
 import type { LooseObject } from "../common/util-common";
 
 export class Settings {
-
     static cacheList: LooseObject = {};
     static cacheCleaner?: ReturnType<typeof setInterval>;
 
@@ -24,11 +23,15 @@ export class Settings {
 
         if (key in Settings.cacheList) {
             const v = Settings.cacheList[key].value;
-            log.debug("settings", `Get Setting (cache): ${key}: ${Settings.INTERNAL_KEYS.has(key) ? "[REDACTED]" : v}`);
+            log.debug(
+                "settings",
+                `Get Setting (cache): ${key}: ${Settings.INTERNAL_KEYS.has(key) ? "[REDACTED]" : v}`,
+            );
             return v;
         }
 
-        const row = getDb().select({ value: setting.value })
+        const row = getDb()
+            .select({ value: setting.value })
             .from(setting)
             .where(eq(setting.key, key))
             .get();
@@ -37,16 +40,22 @@ export class Settings {
 
         try {
             const v = JSON.parse(rawValue as string);
-            log.debug("settings", `Get Setting: ${key}: ${Settings.INTERNAL_KEYS.has(key) ? "[REDACTED]" : v}`);
-            Settings.cacheList[key] = { value: v,
-                timestamp: Date.now() };
+            log.debug(
+                "settings",
+                `Get Setting: ${key}: ${Settings.INTERNAL_KEYS.has(key) ? "[REDACTED]" : v}`,
+            );
+            Settings.cacheList[key] = { value: v, timestamp: Date.now() };
             return v;
         } catch (_) {
             return rawValue;
         }
     }
 
-    static async set(key: string, value: Record<PropertyKey, unknown> | unknown[] | string | number | boolean, type?: string | null) {
+    static async set(
+        key: string,
+        value: Record<PropertyKey, unknown> | unknown[] | string | number | boolean,
+        type?: string | null,
+    ) {
         const db = getDb();
         const serialised = JSON.stringify(value);
 
@@ -58,21 +67,18 @@ export class Settings {
             })
             .onConflictDoUpdate({
                 target: setting.key,
-                set: type === undefined
-                    ? { value: serialised }
-                    : { value: serialised,
-                        type },
+                set: type === undefined ? { value: serialised } : { value: serialised, type },
             })
             .run();
 
-        Settings.deleteCache([ key ]);
+        Settings.deleteCache([key]);
     }
 
-    static readonly INTERNAL_KEYS = new Set([ "jwtSecret" ]);
+    static readonly INTERNAL_KEYS = new Set(["jwtSecret"]);
 
     static async getSettings(type: string): Promise<LooseObject> {
-        const rows = getDb().select({ key: setting.key,
-            value: setting.value })
+        const rows = getDb()
+            .select({ key: setting.key, value: setting.value })
             .from(setting)
             .where(eq(setting.type, type))
             .all();
@@ -93,7 +99,7 @@ export class Settings {
 
     static async setSettings(type: string, data: LooseObject) {
         const keys = Object.keys(data).filter(
-            (k) => type === "internal" || !Settings.INTERNAL_KEYS.has(k)
+            (k) => type === "internal" || !Settings.INTERNAL_KEYS.has(k),
         );
         if (keys.length === 0) {
             return;
@@ -103,13 +109,13 @@ export class Settings {
 
         db.transaction((tx) => {
             // One SELECT for all keys inside the transaction so check-then-act is atomic
-            const existingRows = tx.select({ key: setting.key,
-                type: setting.type })
+            const existingRows = tx
+                .select({ key: setting.key, type: setting.type })
                 .from(setting)
                 .where(inArray(setting.key, keys))
                 .all();
 
-            const existing = new Map(existingRows.map(r => [ r.key, r.type ]));
+            const existing = new Map(existingRows.map((r) => [r.key, r.type]));
 
             for (const key of keys) {
                 const serialised = JSON.stringify(data[key]);
@@ -123,11 +129,7 @@ export class Settings {
                             .run();
                     }
                 } else {
-                    tx.insert(setting)
-                        .values({ key,
-                            value: serialised,
-                            type })
-                        .run();
+                    tx.insert(setting).values({ key, value: serialised, type }).run();
                 }
             }
         });

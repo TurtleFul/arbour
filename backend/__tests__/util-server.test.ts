@@ -1,5 +1,13 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { assertSafeDockerArg, callbackError, callbackResult, checkLogin, ValidationError, fileExists, doubleCheckPassword } from "../util-server";
+import {
+    assertSafeDockerArg,
+    callbackError,
+    callbackResult,
+    checkLogin,
+    ValidationError,
+    fileExists,
+    doubleCheckPassword,
+} from "../util-server";
 import { initDb, closeDb } from "../db/index";
 import { user as userTable } from "../db/schema";
 import { generatePasswordHash } from "../password-hash";
@@ -53,8 +61,7 @@ describe("callbackError", () => {
         callbackError(new Error("boom"), (r: unknown) => {
             result = r as Record<string, unknown>;
         });
-        expect(result).toMatchObject({ ok: false,
-            msg: "boom" });
+        expect(result).toMatchObject({ ok: false, msg: "boom" });
     });
 
     test("calls callback with ok:false and type for ValidationError", () => {
@@ -72,8 +79,7 @@ describe("callbackError", () => {
         callbackError("Another operation is already running", (r: unknown) => {
             result = r as Record<string, unknown>;
         });
-        expect(result).toMatchObject({ ok: false,
-            msg: "Another operation is already running" });
+        expect(result).toMatchObject({ ok: false, msg: "Another operation is already running" });
     });
 
     test("does not throw when callback is not a function", () => {
@@ -85,13 +91,19 @@ describe("callbackError", () => {
 
 describe("assertSafeDockerArg", () => {
     test("accepts valid container, service, network, and image identifiers", () => {
-        for (const valid of [ "web", "my-service_1", "a1b2c3d4e5f6", "ghcr.io/turtleful/arbour:0.5.13", "nginx@sha256:abcdef012345" ]) {
+        for (const valid of [
+            "web",
+            "my-service_1",
+            "a1b2c3d4e5f6",
+            "ghcr.io/turtleful/arbour:0.5.13",
+            "nginx@sha256:abcdef012345",
+        ]) {
             expect(() => assertSafeDockerArg(valid)).not.toThrow();
         }
     });
 
     test("rejects CLI flags, empty strings, and whitespace", () => {
-        for (const invalid of [ "", "-f", "--privileged", "--volumes", "web app", "web\nfoo" ]) {
+        for (const invalid of ["", "-f", "--privileged", "--volumes", "web app", "web\nfoo"]) {
             expect(() => assertSafeDockerArg(invalid)).toThrow(ValidationError);
         }
     });
@@ -104,12 +116,10 @@ describe("assertSafeDockerArg", () => {
 describe("callbackResult", () => {
     test("calls callback with result", () => {
         let received: unknown;
-        callbackResult({ ok: true,
-            data: 42 }, (r: unknown) => {
+        callbackResult({ ok: true, data: 42 }, (r: unknown) => {
             received = r;
         });
-        expect(received).toEqual({ ok: true,
-            data: 42 });
+        expect(received).toEqual({ ok: true, data: 42 });
     });
 
     test("does not throw when callback is not a function", () => {
@@ -136,11 +146,15 @@ describe("doubleCheckPassword", () => {
     async function insertUser(active: boolean, password: string): Promise<number> {
         const db = (await import("../db/index")).getDb();
         const hash = await generatePasswordHash(password);
-        const result = db.insert(userTable).values({
-            username: "testuser",
-            password: hash,
-            active,
-        }).returning({ id: userTable.id }).get();
+        const result = db
+            .insert(userTable)
+            .values({
+                username: "testuser",
+                password: hash,
+                active,
+            })
+            .returning({ id: userTable.id })
+            .get();
         return result.id;
     }
 
@@ -161,18 +175,24 @@ describe("doubleCheckPassword", () => {
     test("throws when password is wrong", async () => {
         const id = await insertUser(true, "correct-pass");
         const socket = { userID: id } as never;
-        await expect(doubleCheckPassword(socket, "wrong-pass")).rejects.toThrow("Incorrect current password");
+        await expect(doubleCheckPassword(socket, "wrong-pass")).rejects.toThrow(
+            "Incorrect current password",
+        );
     });
 
     test("throws when user is inactive", async () => {
         const id = await insertUser(false, "correct-pass");
         const socket = { userID: id } as never;
-        await expect(doubleCheckPassword(socket, "correct-pass")).rejects.toThrow("Incorrect current password");
+        await expect(doubleCheckPassword(socket, "correct-pass")).rejects.toThrow(
+            "Incorrect current password",
+        );
     });
 
     test("throws when userID does not exist", async () => {
         const socket = { userID: 9999 } as never;
-        await expect(doubleCheckPassword(socket, "any-pass")).rejects.toThrow("Incorrect current password");
+        await expect(doubleCheckPassword(socket, "any-pass")).rejects.toThrow(
+            "Incorrect current password",
+        );
     });
 });
 
