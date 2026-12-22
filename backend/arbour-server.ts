@@ -47,7 +47,10 @@ import { ManageAgentSocketHandler } from "./socket-handlers/manage-agent-socket-
 
 import { AgentMaintenanceSocketHandler } from "./agent-socket-handlers/agent-maintenance-socket-handler";
 import { StackAutoUpdateSocketHandler } from "./agent-socket-handlers/stack-auto-update-socket-handler";
+import { SelfUpdateSocketHandler } from "./agent-socket-handlers/self-update-socket-handler";
+import { SelfUpdateHubSocketHandler } from "./socket-handlers/self-update-hub-socket-handler";
 import { StackAutoUpdateManager } from "./stack-auto-update-manager";
+import { SelfUpdateManager } from "./self-update-manager";
 
 export class ArbourServer {
     app: Express;
@@ -65,7 +68,11 @@ export class ArbourServer {
     /**
      * List of socket handlers (no agent support)
      */
-    socketHandlerList: SocketHandler[] = [new MainSocketHandler(), new ManageAgentSocketHandler()];
+    socketHandlerList: SocketHandler[] = [
+        new MainSocketHandler(),
+        new ManageAgentSocketHandler(),
+        new SelfUpdateHubSocketHandler(),
+    ];
 
     agentProxySocketHandler = new AgentProxySocketHandler();
 
@@ -77,9 +84,11 @@ export class ArbourServer {
         new TerminalSocketHandler(),
         new AgentMaintenanceSocketHandler(),
         new StackAutoUpdateSocketHandler(),
+        new SelfUpdateSocketHandler(),
     ];
 
     autoUpdateManager: StackAutoUpdateManager = new StackAutoUpdateManager(this);
+    selfUpdateManager: SelfUpdateManager = new SelfUpdateManager(this);
 
     hostPool: HostConnectionPool = new HostConnectionPool();
     stackService: StackService = new StackService(this);
@@ -479,6 +488,10 @@ export class ArbourServer {
                 log.error("autoUpdate", "Failed to initialize auto-update manager: " + e);
             });
 
+            this.selfUpdateManager.init().catch((e) => {
+                log.error("selfUpdate", "Failed to initialize self-update manager: " + e);
+            });
+
             // Update stack properties every 5 Minutes
             this.stackDataTimer = setTimeout(
                 () => {
@@ -697,6 +710,9 @@ export class ArbourServer {
                 Array.from({ length: Math.min(CONCURRENCY, managed.length) }, () => worker()),
             );
             this.sendStackList();
+            await this.selfUpdateManager.checkAndAutoUpdate("immediate").catch((e) => {
+                log.error("selfUpdate", "Immediate self-update check failed: " + e);
+            });
             log.info("checkImageUpdates", "Check for image updates finished.");
         })().finally(() => {
             this.imageCheckPromise = null;
@@ -882,6 +898,7 @@ export class ArbourServer {
         }
         checkVersion.stopInterval();
         this.autoUpdateManager.stopAll();
+        this.selfUpdateManager.stop();
         this.hostPool.disconnectAll();
         Terminal.closeAll();
         this.io?.disconnectSockets(true);

@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] — 2026-12-22
+
+Adds **safe Arbour self-updating** across the main instance and all connected hosts, with automatic image + SQLite database rollback if a new release fails health checks, and hides Arbour's own Compose stack from normal stack management.
+
+### Added
+
+- **Safe Arbour self-update with automatic rollback (`backend/self-update.ts`, `backend/index.ts`)**:
+    - Added `--self-update-helper` mode to the `/app/arbour` binary so self-updates spawn a detached, self-removing (`--rm`) helper container from Arbour's own known-good image (zero external helper image downloads).
+    - Pulls the new image while Arbour is healthy, pins the current image locally (`arbour-rollback:<project>-<service>`), snapshots SQLite via `VACUUM INTO` (`arbour.db.pre-update.bak`), and verifies the new container passes `/app/arbour --healthcheck` within a 90-second window (fast-failing on exit, crash-loop, or unhealthy status).
+    - Automatically stops a broken update, restores the SQLite backup, re-tags the pinned previous image, recreates with `--pull never`, verifies rollback health, and suppresses auto-updates for the failed digest to prevent boot loops.
+- **Multi-host self-update orchestration (`backend/self-update-manager.ts`)**:
+    - Always updates the **main instance first**; once main restarts healthy, resumes rolling out updates sequentially to all online connected hosts.
+    - If the main instance rolls back, the pending rollout to connected hosts is immediately aborted so agents are never exposed to a broken build.
+- **Settings → About self-update controls (`frontend/src/lib/components/settings/SelfUpdate.svelte`)**:
+    - Added an **Arbour Auto-Update** toggle (On / Off) with **Immediate** and **Scheduled** (5-field cron) modes, an **Update Now** button, per-host version/status list, and rollback alert banner.
+- **Comprehensive self-update test suite**:
+    - Added unit tests (`backend/__tests__/self-update.test.ts`, `backend/__tests__/self-update-manager.test.ts`), real-Docker upgrade/crash-rollback/unhealthy-rollback tests (`backend/__tests__/self-update-docker.test.ts`), Socket.IO integration tests, and Playwright E2E persistence tests (532 unit/integration tests + 7 Playwright E2E specs).
+
+### Changed
+
+- **Arbour hidden from the stack list (`backend/stack.ts`)**:
+    - Each Arbour instance (main and remote agents) detects its own Docker Compose project at startup, filters itself out of `Stack.getStackList()`, and blocks direct stack-level mutations on itself so users cannot accidentally stop or delete Arbour from inside Arbour.
+
+## [0.10.1] — 2026-12-22
+
+### Fixed
+
+- **Unified & locked stack/service update cycle (`backend/stack.ts`)**:
+    - Unified `update`, `updateHeadless`, `updateService`, `updateServiceHeadless`, and `autoUpdateService` onto shared locked pipelines (`Stack.withStackLock`) and wrapped all remaining mutating stack/service lifecycle methods so concurrent manual and automatic updates cannot collide with Docker Compose container name conflicts.
+    - Raised `autoUpdateService` `pull` (`300s`) and `up` (`180s`) timeouts to match headless updates instead of inheriting the 60-second default timeout.
+    - Logged `success: false` service events when manual UI or API/MCP stack/service actions fail.
+
 ## [0.10.0] — 2026-12-19
 
 A platform modernization release upgrading Arbour to **Bun 1.5**, shipping an ahead-of-time compiled standalone backend binary in Docker (`-44%` runtime RAM), migrating formatting, linting, and backend type-checking to Bun's native toolchain, and replacing 8 third-party packages with built-in Bun APIs.

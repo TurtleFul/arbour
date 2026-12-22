@@ -205,6 +205,43 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
         expect(getApiRes.ok).toBe(true);
         expect(getApiRes.settings?.apiMcpEnabled).toBe(true);
         expect(getApiRes.settings?.apiExternalUrl).toBe("https://arbour.example.test");
+
+        // Arbour self-update settings persist and validate cron schedules
+        const getSelfRes = await client.emitAck<BasicRes & { hosts?: Array<{ isLocal: boolean }> }>(
+            "getSelfUpdateSettings",
+        );
+        expect(getSelfRes.ok).toBe(true);
+        expect(getSelfRes.settings?.enabled).toBe(false);
+        expect(Array.isArray(getSelfRes.hosts)).toBe(true);
+        expect(getSelfRes.hosts?.some((h) => h.isLocal)).toBe(true);
+
+        const badCronRes = await client.emitAck<BasicRes>("setSelfUpdateSettings", {
+            enabled: true,
+            mode: "scheduled",
+            schedule: "not-a-cron",
+        });
+        expect(badCronRes.ok).toBe(false);
+
+        const saveSelfRes = await client.emitAck<BasicRes>("setSelfUpdateSettings", {
+            enabled: true,
+            mode: "scheduled",
+            schedule: "0 4 * * *",
+        });
+        expect(saveSelfRes.ok).toBe(true);
+
+        const getSelfAfter = await client.emitAck<BasicRes>("getSelfUpdateSettings");
+        expect(getSelfAfter.ok).toBe(true);
+        expect(getSelfAfter.settings?.enabled).toBe(true);
+        expect(getSelfAfter.settings?.mode).toBe("scheduled");
+        expect(getSelfAfter.settings?.schedule).toBe("0 4 * * *");
+
+        // Reset back to disabled
+        const disableSelfRes = await client.emitAck<BasicRes>("setSelfUpdateSettings", {
+            enabled: false,
+            mode: "scheduled",
+            schedule: "0 4 * * *",
+        });
+        expect(disableSelfRes.ok).toBe(true);
     });
 
     test("concurrent updateService calls on the same stack are serialized with zero overlapping compose up runs", async () => {

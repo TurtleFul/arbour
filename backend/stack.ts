@@ -86,6 +86,24 @@ export class Stack {
 
     protected static imageRepository: ImageRepository = new ImageRepository();
 
+    /** Compose project name of the running Arbour container itself (hidden from stack list). */
+    protected static selfProjectName: string | null = null;
+
+    static setSelfProjectName(projectName: string | null): void {
+        this.selfProjectName = projectName && projectName.trim() ? projectName.trim() : null;
+        if (this.selfProjectName) {
+            this.managedStackList.delete(this.selfProjectName);
+        }
+    }
+
+    static getSelfProjectName(): string | null {
+        return this.selfProjectName;
+    }
+
+    static isSelfStack(stackName: string): boolean {
+        return Boolean(this.selfProjectName && stackName === this.selfProjectName);
+    }
+
     /**
      * Serialize mutating operations targeting the same stack name so concurrent
      * saves, deploys, deletes, and auto-updates cannot interleave.
@@ -792,6 +810,9 @@ export class Stack {
 
             for (let filename of filenameList) {
                 try {
+                    if (Stack.isSelfStack(filename)) {
+                        continue;
+                    }
                     // Check if it is a directory
                     let stat = await fsAsync.stat(path.join(stacksDir, filename));
                     if (!stat.isDirectory()) {
@@ -829,6 +850,10 @@ export class Stack {
         const seenNames = new Set<string>();
 
         for (let composeStack of composeList) {
+            if (Stack.isSelfStack(composeStack.Name)) {
+                stackList.delete(composeStack.Name);
+                continue;
+            }
             seenNames.add(composeStack.Name);
             let stack = stackList.get(composeStack.Name);
 
@@ -869,6 +894,11 @@ export class Stack {
         useCache = true,
     ): Promise<Stack> {
         Stack.assertValidStackName(stackName, server.stacksDir);
+        if (Stack.isSelfStack(stackName)) {
+            throw new ValidationError(
+                "Arbour's own stack is hidden from stack management; use Settings → About to manage Arbour updates.",
+            );
+        }
         let dir = path.join(server.stacksDir, stackName);
 
         if (useCache) {

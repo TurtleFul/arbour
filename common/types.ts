@@ -18,6 +18,43 @@ export type StackAutoUpdateSettings = {
     schedule: string | null;
 };
 
+export type SelfUpdateMode = "immediate" | "scheduled";
+
+export type SelfUpdateSettings = {
+    enabled: boolean;
+    mode: SelfUpdateMode;
+    schedule: string | null;
+};
+
+export type SelfUpdateOutcome = "succeeded" | "rolled_back" | "failed";
+
+export type SelfUpdateResultRecord = {
+    status: SelfUpdateOutcome;
+    fromImageId: string;
+    toImageId: string;
+    toImageDigest?: string;
+    trigger: EventTrigger;
+    reason?: string;
+    timestamp: number;
+};
+
+export type HostSelfUpdateStatus = {
+    hostId: string;
+    hostName: string;
+    isLocal: boolean;
+    online: boolean;
+    supported: boolean;
+    unsupportedReason?: string;
+    version?: string;
+    currentImage?: string;
+    currentImageId?: string;
+    updateAvailable: boolean;
+    remoteImageDigest?: string;
+    failedDigest?: string | null;
+    inProgress: boolean;
+    lastResult?: SelfUpdateResultRecord | null;
+};
+
 export type StatsData = {
     cpuPerc: string;
     memUsage: string;

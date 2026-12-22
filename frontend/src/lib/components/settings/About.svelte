@@ -3,6 +3,7 @@
     import { socketStore } from "#lib/stores/socket.svelte";
     import { settingsStore } from "#lib/stores/settings.svelte";
     import AppLogo from "#lib/components/AppLogo.svelte";
+    import SelfUpdate from "#lib/components/settings/SelfUpdate.svelte";
 </script>
 
 <div class="text-center my-4">
@@ -52,6 +53,8 @@
             <label class="form-check-label" for="check-beta">{$t("Also check beta release")}</label>
         </div>
     </div>
+
+    <SelfUpdate />
 </div>
 
 <style>
