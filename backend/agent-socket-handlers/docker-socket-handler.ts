@@ -343,7 +343,12 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     }
 
                     const stack = await Stack.getStack(server, stackName);
-                    await stack.update(socket, pruneAfterUpdate, pruneAllAfterUpdate);
+                    try {
+                        await stack.update(socket, pruneAfterUpdate, pruneAllAfterUpdate);
+                    } catch (err) {
+                        logServiceEvent(stackName, "", "update", "manual", false);
+                        throw err;
+                    }
                     logServiceEvent(stackName, "", "update", "manual", true);
                     callbackResult(
                         {
@@ -548,12 +553,17 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     }
 
                     const stack = await Stack.getStack(server, stackName);
-                    await stack.updateService(
-                        socket,
-                        serviceName,
-                        pruneAfterUpdate,
-                        pruneAllAfterUpdate,
-                    );
+                    try {
+                        await stack.updateService(
+                            socket,
+                            serviceName,
+                            pruneAfterUpdate,
+                            pruneAllAfterUpdate,
+                        );
+                    } catch (err) {
+                        logServiceEvent(stackName, serviceName, "update", "manual", false);
+                        throw err;
+                    }
                     logServiceEvent(stackName, serviceName, "update", "manual", true);
                     callbackResult(
                         {

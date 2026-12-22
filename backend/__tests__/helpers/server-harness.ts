@@ -11,12 +11,22 @@ export interface FakeDockerRule {
     exitCode?: number;
     stdout?: string;
     stderr?: string;
+    /** Optional artificial delay (ms) before exiting — useful for testing concurrency/locking */
+    delayMs?: number;
+}
+
+export interface FakeDockerTimelineEntry {
+    args: string[];
+    startedAt: number;
+    finishedAt: number;
+    pid: number;
 }
 
 export interface FakeDockerHandle {
     binDir: string;
     setRules: (rules: FakeDockerRule[]) => void;
     getInvocations: () => string[][];
+    getTimeline: () => FakeDockerTimelineEntry[];
     clearInvocations: () => void;
 }
 
@@ -55,10 +65,12 @@ export function createFakeDocker(
     const binDir = path.join(tmpDir, "fake-bin");
     const configPath = path.join(tmpDir, "fake-docker-rules.json");
     const logPath = path.join(tmpDir, "fake-docker-invocations.jsonl");
+    const timelinePath = path.join(tmpDir, "fake-docker-timeline.jsonl");
 
     fs.mkdirSync(binDir, { recursive: true });
     fs.writeFileSync(configPath, JSON.stringify(initialRules));
     fs.writeFileSync(logPath, "");
+    fs.writeFileSync(timelinePath, "");
 
     const bunPath = process.execPath;
     const scriptPath = path.join(binDir, "docker");
@@ -69,6 +81,19 @@ const args = process.argv.slice(2);
 const joined = args.join(" ");
 const configPath = ${JSON.stringify(configPath)};
 const logPath = ${JSON.stringify(logPath)};
+const timelinePath = ${JSON.stringify(timelinePath)};
+const startedAt = Date.now();
+
+function recordFinish() {
+    try {
+        fs.appendFileSync(
+            timelinePath,
+            JSON.stringify({ args, startedAt, finishedAt: Date.now(), pid: process.pid }) + "\\n",
+        );
+    } catch {
+        // ignore log write errors during teardown
+    }
+}
 
 try {
     fs.appendFileSync(logPath, JSON.stringify(args) + "\\n");
@@ -85,8 +110,12 @@ try {
 
 for (const rule of rules) {
     if (joined.startsWith(rule.match) || joined.includes(rule.match)) {
+        if (rule.delayMs && rule.delayMs > 0) {
+            await Bun.sleep(rule.delayMs);
+        }
         if (rule.stdout) process.stdout.write(rule.stdout);
         if (rule.stderr) process.stderr.write(rule.stderr);
+        recordFinish();
         process.exit(rule.exitCode ?? 0);
     }
 }
@@ -94,25 +123,31 @@ for (const rule of rules) {
 // Sensible defaults for common Arbour docker/compose probes
 if (args[0] === "compose" && args[1] === "version") {
     process.stdout.write("Docker Compose version v2.30.0\\n");
+    recordFinish();
     process.exit(0);
 }
 if (args[0] === "compose" && args[1] === "ls") {
     process.stdout.write("[]\\n");
+    recordFinish();
     process.exit(0);
 }
 if (args[0] === "compose" && args[1] === "ps") {
     process.stdout.write("");
+    recordFinish();
     process.exit(0);
 }
 if (args[0] === "network" && args[1] === "ls") {
     process.stdout.write("bridge\\nhost\\nnone\\n");
+    recordFinish();
     process.exit(0);
 }
 if (args[0] === "info") {
     process.stdout.write("{}\\n");
+    recordFinish();
     process.exit(0);
 }
 
+recordFinish();
 process.exit(0);
 `;
 
@@ -133,8 +168,19 @@ process.exit(0);
                 .filter(Boolean)
                 .map((line) => JSON.parse(line) as string[]);
         },
+        getTimeline() {
+            if (!fs.existsSync(timelinePath)) {
+                return [];
+            }
+            return fs
+                .readFileSync(timelinePath, "utf-8")
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line) as FakeDockerTimelineEntry);
+        },
         clearInvocations() {
             fs.writeFileSync(logPath, "");
+            fs.writeFileSync(timelinePath, "");
         },
     };
 }

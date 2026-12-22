@@ -213,30 +213,37 @@ export class StackService {
         if (isLocalHost(host)) {
             const stack = await Stack.getStack(this.server, stackName);
             let execResult: HeadlessExecResult;
-            switch (action) {
-                case "deploy":
-                    execResult = await stack.deployHeadless();
-                    break;
-                case "start":
-                    execResult = await stack.startHeadless();
-                    break;
-                case "stop":
-                    execResult = await stack.stopHeadless();
-                    break;
-                case "restart":
-                    execResult = await stack.restartHeadless();
-                    break;
-                case "down":
-                    execResult = await stack.downHeadless();
-                    break;
-                case "update":
-                    execResult = await stack.updateHeadless(
-                        Boolean(options.pruneAfterUpdate),
-                        Boolean(options.pruneAllAfterUpdate),
-                    );
-                    break;
-                default:
-                    throw new ValidationError(`Unsupported stack action: ${String(action)}`);
+            try {
+                switch (action) {
+                    case "deploy":
+                        execResult = await stack.deployHeadless();
+                        break;
+                    case "start":
+                        execResult = await stack.startHeadless();
+                        break;
+                    case "stop":
+                        execResult = await stack.stopHeadless();
+                        break;
+                    case "restart":
+                        execResult = await stack.restartHeadless();
+                        break;
+                    case "down":
+                        execResult = await stack.downHeadless();
+                        break;
+                    case "update":
+                        execResult = await stack.updateHeadless(
+                            Boolean(options.pruneAfterUpdate),
+                            Boolean(options.pruneAllAfterUpdate),
+                        );
+                        break;
+                    default:
+                        throw new ValidationError(`Unsupported stack action: ${String(action)}`);
+                }
+            } catch (err) {
+                if (!(err instanceof ValidationError)) {
+                    logServiceEvent(stack.name, "", action, trigger, false);
+                }
+                throw err;
             }
             logServiceEvent(stack.name, "", action, trigger, true);
             this.server.sendStackList();
@@ -298,28 +305,35 @@ export class StackService {
         if (isLocalHost(host)) {
             const stack = await Stack.getStack(this.server, stackName);
             let execResult: HeadlessExecResult;
-            switch (action) {
-                case "start":
-                    execResult = await stack.startServiceHeadless(serviceName);
-                    break;
-                case "stop":
-                    execResult = await stack.stopServiceHeadless(serviceName);
-                    break;
-                case "restart":
-                    execResult = await stack.restartServiceHeadless(serviceName);
-                    break;
-                case "recreate":
-                    execResult = await stack.recreateServiceHeadless(serviceName);
-                    break;
-                case "update":
-                    execResult = await stack.updateServiceHeadless(
-                        serviceName,
-                        Boolean(options.pruneAfterUpdate),
-                        Boolean(options.pruneAllAfterUpdate),
-                    );
-                    break;
-                default:
-                    throw new ValidationError(`Unsupported service action: ${String(action)}`);
+            try {
+                switch (action) {
+                    case "start":
+                        execResult = await stack.startServiceHeadless(serviceName);
+                        break;
+                    case "stop":
+                        execResult = await stack.stopServiceHeadless(serviceName);
+                        break;
+                    case "restart":
+                        execResult = await stack.restartServiceHeadless(serviceName);
+                        break;
+                    case "recreate":
+                        execResult = await stack.recreateServiceHeadless(serviceName);
+                        break;
+                    case "update":
+                        execResult = await stack.updateServiceHeadless(
+                            serviceName,
+                            Boolean(options.pruneAfterUpdate),
+                            Boolean(options.pruneAllAfterUpdate),
+                        );
+                        break;
+                    default:
+                        throw new ValidationError(`Unsupported service action: ${String(action)}`);
+                }
+            } catch (err) {
+                if (!(err instanceof ValidationError)) {
+                    logServiceEvent(stack.name, serviceName, action, trigger, false);
+                }
+                throw err;
             }
             logServiceEvent(stack.name, serviceName, action, trigger, true);
             this.server.sendStackList();

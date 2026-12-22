@@ -40,11 +40,22 @@ import {
     LABEL_IMAGEUPDATES_IGNORE,
 } from "../common/compose-labels";
 
+export const COMPOSE_PULL_TIMEOUT_MS = 300_000;
+export const COMPOSE_UP_TIMEOUT_MS = 180_000;
+export const COMPOSE_ACTION_TIMEOUT_MS = 120_000;
+export const DOCKER_PRUNE_TIMEOUT_MS = 120_000;
+
 export interface HeadlessExecResult {
     exitCode: number;
     stdout: string;
     stderr: string;
     durationMs: number;
+}
+
+export interface ComposeCommandRunner {
+    runCompose(args: string[], actionLabel: string, timeoutMs: number): Promise<HeadlessExecResult>;
+    runDocker(args: string[], actionLabel: string, timeoutMs: number): Promise<HeadlessExecResult>;
+    betweenSteps?: () => Promise<void>;
 }
 
 export interface StackLogsResult {
@@ -720,57 +731,27 @@ export class Stack {
     }
 
     async autoUpdateService(serviceName: string): Promise<boolean> {
-        return await Stack.withStackLock(this.name, async () => {
-            try {
-                const svc = this._services.get(serviceName);
-                if (svc && svc.state && svc.state !== "running") {
-                    log.info(
-                        "autoUpdateService",
-                        `Stack '${this.name}' service '${serviceName}': skipping stopped service (state=${svc.state})`,
-                    );
-                    return false;
-                }
-                const cwd = this.resolveComposeCwd();
-                if (!cwd) {
-                    log.warn(
-                        "autoUpdateService",
-                        `Stack '${this.name}' service '${serviceName}': cannot resolve compose directory`,
-                    );
-                    return false;
-                }
-                const pullRes = await exec("docker", ["compose", "pull", serviceName], { cwd });
-                if (pullRes.exitCode !== 0) {
-                    log.error(
-                        "autoUpdateService",
-                        `Stack '${this.name}' service '${serviceName}': pull failed: ${pullRes.stderr}`,
-                    );
-                    return false;
-                }
-                const upRes = await exec(
-                    "docker",
-                    ["compose", "up", "-d", "--no-deps", serviceName],
-                    { cwd },
-                );
-                if (upRes.exitCode !== 0) {
-                    log.error(
-                        "autoUpdateService",
-                        `Stack '${this.name}' service '${serviceName}': up failed: ${upRes.stderr}`,
-                    );
-                    return false;
-                }
+        try {
+            const { updated } = await this.executeServiceUpdate(
+                this.createHeadlessRunner(),
+                serviceName,
+                {
+                    onlyIfRunning: true,
+                    upFlags: ["--no-deps"],
+                    refreshImageInfos: false,
+                },
+            );
+            if (updated) {
                 log.info(
                     "autoUpdateService",
                     `Stack '${this.name}' service '${serviceName}': updated`,
                 );
-                return true;
-            } catch (e) {
-                log.error(
-                    "autoUpdateService",
-                    `Stack '${this.name}' service '${serviceName}': ${e}`,
-                );
-                return false;
             }
-        });
+            return updated;
+        } catch (e) {
+            log.error("autoUpdateService", `Stack '${this.name}' service '${serviceName}': ${e}`);
+            return false;
+        }
     }
 
     /**
@@ -921,183 +902,9 @@ export class Stack {
     }
 
     async start(socket: ArbourSocket) {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "up", "-d", "--remove-orphans"],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to start, please check the terminal output for more information.",
-            );
-        }
-
-        return exitCode;
-    }
-
-    async stop(socket: ArbourSocket): Promise<number> {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "stop"],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to stop, please check the terminal output for more information.",
-            );
-        }
-        return exitCode;
-    }
-
-    async restart(socket: ArbourSocket): Promise<number> {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "restart"],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to restart, please check the terminal output for more information.",
-            );
-        }
-
-        return exitCode;
-    }
-
-    async stopService(socket: ArbourSocket, service: string): Promise<number> {
-        assertSafeDockerArg(service, "service");
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "stop", service],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to stop service, please check the terminal output for more information.",
-            );
-        }
-        return exitCode;
-    }
-
-    async startService(socket: ArbourSocket, service: string): Promise<number> {
-        assertSafeDockerArg(service, "service");
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "start", service],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to start service, please check the terminal output for more information.",
-            );
-        }
-
-        // Update image infos
-        await this.updateImageInfos();
-
-        return exitCode;
-    }
-
-    async restartService(socket: ArbourSocket, service: string): Promise<number> {
-        assertSafeDockerArg(service, "service");
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "restart", service],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to restart service, please check the terminal output for more information.",
-            );
-        }
-
-        return exitCode;
-    }
-
-    async recreateService(socket: ArbourSocket, service: string): Promise<number> {
-        assertSafeDockerArg(service, "service");
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "up", "-d", "--force-recreate", service],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to recreate service, please check the terminal output for more information.",
-            );
-        }
-
-        return exitCode;
-    }
-
-    async down(socket: ArbourSocket): Promise<number> {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "down"],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to down, please check the terminal output for more information.",
-            );
-        }
-        return exitCode;
-    }
-
-    async update(socket: ArbourSocket, pruneAfterUpdate: boolean, pruneAllAfterUpdate: boolean) {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "pull"],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to pull, please check the terminal output for more information.",
-            );
-        }
-
-        // If the stack is running, restart it
-        await this.updateData();
-        if (this.isStarted) {
-            await sleep(500); // sleep to wait for terminal output finished
-
-            exitCode = await Terminal.exec(
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
                 this.server,
                 socket,
                 terminalName,
@@ -1107,40 +914,171 @@ export class Stack {
             );
             if (exitCode !== 0) {
                 throw new Error(
-                    "Failed to restart, please check the terminal output for more information.",
+                    "Failed to start, please check the terminal output for more information.",
                 );
             }
 
-            // Recompute state from the redeployed containers so the
-            // imageUpdatesAvailable flag (and its arrow) clears immediately
-            // instead of lingering until the next periodic refresh.
-            await this.updateImageInfos();
-        }
+            return exitCode;
+        });
+    }
 
-        if (pruneAfterUpdate) {
-            await sleep(500); // sleep to wait for terminal output finished
-
-            const dockerParams = ["image", "prune", "-f"];
-            if (pruneAllAfterUpdate) {
-                dockerParams.push("-a");
-            }
-
-            exitCode = await Terminal.exec(
+    async stop(socket: ArbourSocket): Promise<number> {
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
                 this.server,
                 socket,
                 terminalName,
                 "docker",
-                dockerParams,
-                "",
+                ["compose", "stop"],
+                this.path,
             );
             if (exitCode !== 0) {
                 throw new Error(
-                    "Failed to prune images, please check the terminal output for more information.",
+                    "Failed to stop, please check the terminal output for more information.",
                 );
             }
-        }
+            return exitCode;
+        });
+    }
 
-        return exitCode;
+    async restart(socket: ArbourSocket): Promise<number> {
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["compose", "restart"],
+                this.path,
+            );
+            if (exitCode !== 0) {
+                throw new Error(
+                    "Failed to restart, please check the terminal output for more information.",
+                );
+            }
+
+            return exitCode;
+        });
+    }
+
+    async stopService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["compose", "stop", service],
+                this.path,
+            );
+            if (exitCode !== 0) {
+                throw new Error(
+                    "Failed to stop service, please check the terminal output for more information.",
+                );
+            }
+            return exitCode;
+        });
+    }
+
+    async startService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["compose", "start", service],
+                this.path,
+            );
+            if (exitCode !== 0) {
+                throw new Error(
+                    "Failed to start service, please check the terminal output for more information.",
+                );
+            }
+
+            // Update image infos
+            await this.updateImageInfos();
+
+            return exitCode;
+        });
+    }
+
+    async restartService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["compose", "restart", service],
+                this.path,
+            );
+            if (exitCode !== 0) {
+                throw new Error(
+                    "Failed to restart service, please check the terminal output for more information.",
+                );
+            }
+
+            return exitCode;
+        });
+    }
+
+    async recreateService(socket: ArbourSocket, service: string): Promise<number> {
+        assertSafeDockerArg(service, "service");
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["compose", "up", "-d", "--force-recreate", service],
+                this.path,
+            );
+            if (exitCode !== 0) {
+                throw new Error(
+                    "Failed to recreate service, please check the terminal output for more information.",
+                );
+            }
+
+            return exitCode;
+        });
+    }
+
+    async down(socket: ArbourSocket): Promise<number> {
+        return await Stack.withStackLock(this.name, async () => {
+            const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+            const exitCode = await Terminal.exec(
+                this.server,
+                socket,
+                terminalName,
+                "docker",
+                ["compose", "down"],
+                this.path,
+            );
+            if (exitCode !== 0) {
+                throw new Error(
+                    "Failed to down, please check the terminal output for more information.",
+                );
+            }
+            return exitCode;
+        });
+    }
+
+    async update(socket: ArbourSocket, pruneAfterUpdate: boolean, pruneAllAfterUpdate: boolean) {
+        const res = await this.executeStackUpdate(this.createTerminalRunner(socket), {
+            pruneAfterUpdate,
+            pruneAllAfterUpdate,
+        });
+        return res.exitCode;
     }
 
     async updateService(
@@ -1149,64 +1087,17 @@ export class Stack {
         pruneAfterUpdate: boolean,
         pruneAllAfterUpdate: boolean,
     ) {
-        assertSafeDockerArg(service, "service");
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "pull", service],
-            this.path,
+        const { result } = await this.executeServiceUpdate(
+            this.createTerminalRunner(socket),
+            service,
+            {
+                upFlags: ["--remove-orphans"],
+                refreshImageInfos: true,
+                pruneAfterUpdate,
+                pruneAllAfterUpdate,
+            },
         );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to pull, please check the terminal output for more information.",
-            );
-        }
-
-        await sleep(500); // sleep to wait for terminal output finished
-
-        exitCode = await Terminal.exec(
-            this.server,
-            socket,
-            terminalName,
-            "docker",
-            ["compose", "up", "-d", "--remove-orphans", service],
-            this.path,
-        );
-        if (exitCode !== 0) {
-            throw new Error(
-                "Failed to restart, please check the terminal output for more information.",
-            );
-        }
-
-        await this.updateImageInfos();
-
-        if (pruneAfterUpdate) {
-            await sleep(500); // sleep to wait for terminal output finished
-
-            const dockerParams = ["image", "prune", "-f"];
-            if (pruneAllAfterUpdate) {
-                dockerParams.push("-a");
-            }
-
-            exitCode = await Terminal.exec(
-                this.server,
-                socket,
-                terminalName,
-                "docker",
-                dockerParams,
-                "",
-            );
-            if (exitCode !== 0) {
-                throw new Error(
-                    "Failed to prune images, please check the terminal output for more information.",
-                );
-            }
-        }
-
-        return exitCode;
+        return result.exitCode;
     }
 
     async joinCombinedTerminal(socket: ArbourSocket) {
@@ -1341,12 +1232,224 @@ export class Stack {
         };
     }
 
+    protected createHeadlessRunner(): ComposeCommandRunner {
+        return {
+            runCompose: (args, actionLabel, timeoutMs) =>
+                this.runComposeHeadless(args, actionLabel, timeoutMs),
+            runDocker: async (args, actionLabel, timeoutMs) => {
+                const startedAt = Date.now();
+                const res = await exec("docker", args, { timeoutMs });
+                const durationMs = Date.now() - startedAt;
+                if (res.exitCode !== 0) {
+                    const detail = (res.stderr || res.stdout).trim();
+                    throw new Error(`Failed to ${actionLabel}${detail ? `: ${detail}` : ""}`);
+                }
+                return {
+                    exitCode: res.exitCode,
+                    stdout: res.stdout,
+                    stderr: res.stderr,
+                    durationMs,
+                };
+            },
+        };
+    }
+
+    protected createTerminalRunner(socket: ArbourSocket): ComposeCommandRunner {
+        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
+        return {
+            runCompose: async (args, actionLabel) => {
+                const startedAt = Date.now();
+                const exitCode = await Terminal.exec(
+                    this.server,
+                    socket,
+                    terminalName,
+                    "docker",
+                    ["compose", ...args],
+                    this.path,
+                );
+                if (exitCode !== 0) {
+                    throw new Error(
+                        `Failed to ${actionLabel}, please check the terminal output for more information.`,
+                    );
+                }
+                return {
+                    exitCode,
+                    stdout: "",
+                    stderr: "",
+                    durationMs: Date.now() - startedAt,
+                };
+            },
+            runDocker: async (args, actionLabel) => {
+                const startedAt = Date.now();
+                const exitCode = await Terminal.exec(
+                    this.server,
+                    socket,
+                    terminalName,
+                    "docker",
+                    args,
+                    "",
+                );
+                if (exitCode !== 0) {
+                    throw new Error(
+                        `Failed to ${actionLabel}, please check the terminal output for more information.`,
+                    );
+                }
+                return {
+                    exitCode,
+                    stdout: "",
+                    stderr: "",
+                    durationMs: Date.now() - startedAt,
+                };
+            },
+            betweenSteps: async () => {
+                await sleep(500);
+            },
+        };
+    }
+
+    private async executeStackUpdate(
+        runner: ComposeCommandRunner,
+        options: {
+            pruneAfterUpdate: boolean;
+            pruneAllAfterUpdate: boolean;
+        },
+    ): Promise<HeadlessExecResult> {
+        return await Stack.withStackLock(this.name, async () => {
+            const startedAt = Date.now();
+            const pullRes = await runner.runCompose(["pull"], "pull", COMPOSE_PULL_TIMEOUT_MS);
+            let stdout = pullRes.stdout;
+            let stderr = pullRes.stderr;
+
+            // If the stack is running, restart it
+            await this.updateData();
+            if (this.isStarted) {
+                await runner.betweenSteps?.();
+
+                const upRes = await runner.runCompose(
+                    ["up", "-d", "--remove-orphans"],
+                    "restart",
+                    COMPOSE_UP_TIMEOUT_MS,
+                );
+                stdout += upRes.stdout;
+                stderr += upRes.stderr;
+
+                // Recompute state from the redeployed containers so the
+                // imageUpdatesAvailable flag (and its arrow) clears immediately
+                // instead of lingering until the next periodic refresh.
+                await this.updateImageInfos();
+            }
+
+            if (options.pruneAfterUpdate) {
+                await runner.betweenSteps?.();
+
+                const dockerParams = ["image", "prune", "-f"];
+                if (options.pruneAllAfterUpdate) {
+                    dockerParams.push("-a");
+                }
+                const pruneRes = await runner.runDocker(
+                    dockerParams,
+                    "prune images",
+                    DOCKER_PRUNE_TIMEOUT_MS,
+                );
+                stdout += pruneRes.stdout;
+                stderr += pruneRes.stderr;
+            }
+
+            return {
+                exitCode: 0,
+                stdout,
+                stderr,
+                durationMs: Date.now() - startedAt,
+            };
+        });
+    }
+
+    private async executeServiceUpdate(
+        runner: ComposeCommandRunner,
+        service: string,
+        options: {
+            onlyIfRunning?: boolean;
+            upFlags: string[];
+            refreshImageInfos: boolean;
+            pruneAfterUpdate?: boolean;
+            pruneAllAfterUpdate?: boolean;
+        },
+    ): Promise<{ updated: boolean; result: HeadlessExecResult }> {
+        assertSafeDockerArg(service, "service");
+        return await Stack.withStackLock(this.name, async () => {
+            const startedAt = Date.now();
+            if (options.onlyIfRunning) {
+                const svc = this._services.get(service);
+                if (svc && svc.state && svc.state !== "running") {
+                    log.info(
+                        "autoUpdateService",
+                        `Stack '${this.name}' service '${service}': skipping stopped service (state=${svc.state})`,
+                    );
+                    return {
+                        updated: false,
+                        result: {
+                            exitCode: 0,
+                            stdout: "",
+                            stderr: "",
+                            durationMs: Date.now() - startedAt,
+                        },
+                    };
+                }
+            }
+
+            const pullRes = await runner.runCompose(
+                ["pull", service],
+                "pull",
+                COMPOSE_PULL_TIMEOUT_MS,
+            );
+            await runner.betweenSteps?.();
+
+            const upRes = await runner.runCompose(
+                ["up", "-d", ...options.upFlags, service],
+                "restart",
+                COMPOSE_UP_TIMEOUT_MS,
+            );
+            let stdout = pullRes.stdout + upRes.stdout;
+            let stderr = pullRes.stderr + upRes.stderr;
+
+            if (options.refreshImageInfos) {
+                await this.updateImageInfos();
+            }
+
+            if (options.pruneAfterUpdate) {
+                await runner.betweenSteps?.();
+
+                const dockerParams = ["image", "prune", "-f"];
+                if (options.pruneAllAfterUpdate) {
+                    dockerParams.push("-a");
+                }
+                const pruneRes = await runner.runDocker(
+                    dockerParams,
+                    "prune images",
+                    DOCKER_PRUNE_TIMEOUT_MS,
+                );
+                stdout += pruneRes.stdout;
+                stderr += pruneRes.stderr;
+            }
+
+            return {
+                updated: true,
+                result: {
+                    exitCode: 0,
+                    stdout,
+                    stderr,
+                    durationMs: Date.now() - startedAt,
+                },
+            };
+        });
+    }
+
     async deployHeadless(): Promise<HeadlessExecResult> {
         return await Stack.withStackLock(this.name, async () => {
             return await this.runComposeHeadless(
                 ["up", "-d", "--remove-orphans"],
                 "deploy",
-                180_000,
+                COMPOSE_UP_TIMEOUT_MS,
             );
         });
     }
@@ -1370,7 +1473,7 @@ export class Stack {
                 res = await this.runComposeHeadless(
                     ["down", "--remove-orphans"],
                     "delete",
-                    120_000,
+                    COMPOSE_ACTION_TIMEOUT_MS,
                 );
             } catch (err) {
                 if (!options?.forceCleanup) {
@@ -1391,101 +1494,87 @@ export class Stack {
     }
 
     async startHeadless(): Promise<HeadlessExecResult> {
-        return await this.runComposeHeadless(["up", "-d", "--remove-orphans"], "start", 120_000);
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(
+                ["up", "-d", "--remove-orphans"],
+                "start",
+                COMPOSE_ACTION_TIMEOUT_MS,
+            );
+        });
     }
 
     async stopHeadless(): Promise<HeadlessExecResult> {
-        return await this.runComposeHeadless(["stop"], "stop", 120_000);
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(["stop"], "stop", COMPOSE_ACTION_TIMEOUT_MS);
+        });
     }
 
     async restartHeadless(): Promise<HeadlessExecResult> {
-        return await this.runComposeHeadless(["restart"], "restart", 120_000);
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(["restart"], "restart", COMPOSE_ACTION_TIMEOUT_MS);
+        });
     }
 
     async downHeadless(): Promise<HeadlessExecResult> {
-        return await this.runComposeHeadless(["down"], "down", 120_000);
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(["down"], "down", COMPOSE_ACTION_TIMEOUT_MS);
+        });
     }
 
     async updateHeadless(
         pruneAfterUpdate = false,
         pruneAllAfterUpdate = false,
     ): Promise<HeadlessExecResult> {
-        const startedAt = Date.now();
-        const pullRes = await this.runComposeHeadless(["pull"], "pull", 300_000);
-        let stdout = pullRes.stdout;
-        let stderr = pullRes.stderr;
-
-        await this.updateData();
-        if (this.isStarted) {
-            const upRes = await this.runComposeHeadless(
-                ["up", "-d", "--remove-orphans"],
-                "restart",
-                180_000,
-            );
-            stdout += upRes.stdout;
-            stderr += upRes.stderr;
-            await this.updateImageInfos();
-        }
-
-        if (pruneAfterUpdate) {
-            const dockerParams = ["image", "prune", "-f"];
-            if (pruneAllAfterUpdate) {
-                dockerParams.push("-a");
-            }
-            const pruneRes = await exec("docker", dockerParams, { timeoutMs: 120_000 });
-            stdout += pruneRes.stdout;
-            stderr += pruneRes.stderr;
-            if (pruneRes.exitCode !== 0) {
-                throw new Error(
-                    `Failed to prune images: ${(pruneRes.stderr || pruneRes.stdout).trim()}`,
-                );
-            }
-        }
-
-        return {
-            exitCode: 0,
-            stdout,
-            stderr,
-            durationMs: Date.now() - startedAt,
-        };
+        return await this.executeStackUpdate(this.createHeadlessRunner(), {
+            pruneAfterUpdate,
+            pruneAllAfterUpdate,
+        });
     }
 
     async startServiceHeadless(service: string): Promise<HeadlessExecResult> {
         assertSafeDockerArg(service, "service");
-        const res = await this.runComposeHeadless(
-            ["start", service],
-            `start service '${service}'`,
-            120_000,
-        );
-        await this.updateImageInfos();
-        return res;
+        return await Stack.withStackLock(this.name, async () => {
+            const res = await this.runComposeHeadless(
+                ["start", service],
+                `start service '${service}'`,
+                COMPOSE_ACTION_TIMEOUT_MS,
+            );
+            await this.updateImageInfos();
+            return res;
+        });
     }
 
     async stopServiceHeadless(service: string): Promise<HeadlessExecResult> {
         assertSafeDockerArg(service, "service");
-        return await this.runComposeHeadless(
-            ["stop", service],
-            `stop service '${service}'`,
-            120_000,
-        );
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(
+                ["stop", service],
+                `stop service '${service}'`,
+                COMPOSE_ACTION_TIMEOUT_MS,
+            );
+        });
     }
 
     async restartServiceHeadless(service: string): Promise<HeadlessExecResult> {
         assertSafeDockerArg(service, "service");
-        return await this.runComposeHeadless(
-            ["restart", service],
-            `restart service '${service}'`,
-            120_000,
-        );
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(
+                ["restart", service],
+                `restart service '${service}'`,
+                COMPOSE_ACTION_TIMEOUT_MS,
+            );
+        });
     }
 
     async recreateServiceHeadless(service: string): Promise<HeadlessExecResult> {
         assertSafeDockerArg(service, "service");
-        return await this.runComposeHeadless(
-            ["up", "-d", "--force-recreate", service],
-            `recreate service '${service}'`,
-            180_000,
-        );
+        return await Stack.withStackLock(this.name, async () => {
+            return await this.runComposeHeadless(
+                ["up", "-d", "--force-recreate", service],
+                `recreate service '${service}'`,
+                COMPOSE_UP_TIMEOUT_MS,
+            );
+        });
     }
 
     async updateServiceHeadless(
@@ -1493,44 +1582,13 @@ export class Stack {
         pruneAfterUpdate = false,
         pruneAllAfterUpdate = false,
     ): Promise<HeadlessExecResult> {
-        assertSafeDockerArg(service, "service");
-        const startedAt = Date.now();
-        const pullRes = await this.runComposeHeadless(
-            ["pull", service],
-            `pull service '${service}'`,
-            300_000,
-        );
-        const upRes = await this.runComposeHeadless(
-            ["up", "-d", "--remove-orphans", service],
-            `restart service '${service}'`,
-            180_000,
-        );
-        let stdout = pullRes.stdout + upRes.stdout;
-        let stderr = pullRes.stderr + upRes.stderr;
-
-        await this.updateImageInfos();
-
-        if (pruneAfterUpdate) {
-            const dockerParams = ["image", "prune", "-f"];
-            if (pruneAllAfterUpdate) {
-                dockerParams.push("-a");
-            }
-            const pruneRes = await exec("docker", dockerParams, { timeoutMs: 120_000 });
-            stdout += pruneRes.stdout;
-            stderr += pruneRes.stderr;
-            if (pruneRes.exitCode !== 0) {
-                throw new Error(
-                    `Failed to prune images: ${(pruneRes.stderr || pruneRes.stdout).trim()}`,
-                );
-            }
-        }
-
-        return {
-            exitCode: 0,
-            stdout,
-            stderr,
-            durationMs: Date.now() - startedAt,
-        };
+        const { result } = await this.executeServiceUpdate(this.createHeadlessRunner(), service, {
+            upFlags: ["--remove-orphans"],
+            refreshImageInfos: true,
+            pruneAfterUpdate,
+            pruneAllAfterUpdate,
+        });
+        return result;
     }
 
     /**

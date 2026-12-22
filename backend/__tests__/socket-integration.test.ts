@@ -206,4 +206,95 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
         expect(getApiRes.settings?.apiMcpEnabled).toBe(true);
         expect(getApiRes.settings?.apiExternalUrl).toBe("https://arbour.example.test");
     });
+
+    test("concurrent updateService calls on the same stack are serialized with zero overlapping compose up runs", async () => {
+        const client1 = await openClient();
+        const client2 = await openClient();
+        for (const c of [client1, client2]) {
+            const loginRes = await c.emitAck<BasicRes>("login", {
+                username: "admin",
+                password: "IntTestPass123!",
+            });
+            expect(loginRes.ok).toBe(true);
+        }
+
+        const yaml = "services:\n  homeassistant:\n    image: alpine:latest\n";
+        const saveRes = await client1.emitAgentAck<BasicRes>(
+            "",
+            "saveStack",
+            "update-race-app",
+            yaml,
+            "",
+            true,
+        );
+        expect(saveRes.ok).toBe(true);
+
+        // Add artificial delay to compose up so any missing lock causes overlapping docker processes
+        server.fakeDocker.setRules([
+            { match: "compose pull", exitCode: 0, delayMs: 50 },
+            { match: "compose up", exitCode: 0, delayMs: 120 },
+        ]);
+        server.fakeDocker.clearInvocations();
+
+        const [res1, res2] = await Promise.all([
+            client1.emitAgentAck<BasicRes>(
+                "",
+                "updateService",
+                "update-race-app",
+                "homeassistant",
+                false,
+                false,
+            ),
+            client2.emitAgentAck<BasicRes>(
+                "",
+                "updateService",
+                "update-race-app",
+                "homeassistant",
+                false,
+                false,
+            ),
+        ]);
+
+        expect(res1.ok).toBe(true);
+        expect(res2.ok).toBe(true);
+
+        const upRuns = server.fakeDocker
+            .getTimeline()
+            .filter((entry) => entry.args[0] === "compose" && entry.args[1] === "up")
+            .sort((a, b) => a.startedAt - b.startedAt);
+        expect(upRuns).toHaveLength(2);
+        // The first `compose up` must finish before the second `compose up` starts
+        expect(upRuns[0].finishedAt).toBeLessThanOrEqual(upRuns[1].startedAt);
+
+        // Also verify pull failure propagates cleanly and does not wedge the lock
+        server.fakeDocker.setRules([
+            { match: "compose pull", exitCode: 1, stderr: "registry timeout\n" },
+        ]);
+        const failRes = await client1.emitAgentAck<BasicRes>(
+            "",
+            "updateService",
+            "update-race-app",
+            "homeassistant",
+            false,
+            false,
+        );
+        expect(failRes.ok).toBe(false);
+        expect(failRes.msg).toContain("Failed to pull");
+
+        // Subsequent update succeeds (lock was released after failure)
+        server.fakeDocker.setRules([]);
+        const recoverRes = await client1.emitAgentAck<BasicRes>(
+            "",
+            "updateService",
+            "update-race-app",
+            "homeassistant",
+            false,
+            false,
+        );
+        expect(recoverRes.ok).toBe(true);
+
+        // Cleanup
+        const delRes = await client1.emitAgentAck<BasicRes>("", "deleteStack", "update-race-app");
+        expect(delRes.ok).toBe(true);
+    });
 });
