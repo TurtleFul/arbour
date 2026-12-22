@@ -82,7 +82,7 @@
         "eslint-plugin-svelte": "^3.24.1",
         "globals": "^17.15.0",
         "qrcode": "^1.5.4",
-        "sass": "^1.109.0",
+        "sass": "^2.2.0",
         "svelte": "^5.62.0",
         "svelte-check": "^4.8.1",
         "svelte-i18n": "^4.0.1",
