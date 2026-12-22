@@ -351,11 +351,12 @@ export async function launchSelfUpdate(options: {
         throw new Error(support.reason ?? "Self-update is not supported in this environment.");
     }
 
-    // 1. Pull the latest image while Arbour is still healthy
-    const pullRes = await docker.exec(
-        buildComposeArgs(selfInfo.project, selfInfo.configFiles, ["pull", selfInfo.service]),
-        { cwd: selfInfo.workingDir, timeoutMs: SELF_UPDATE_PULL_TIMEOUT_MS },
-    );
+    // 1. Pull the latest image directly by image reference while Arbour is still healthy.
+    // selfInfo.workingDir is a host path that may not exist inside the Arbour container,
+    // so we must not pass it as cwd here (the detached helper mounts workingDir to run compose).
+    const pullRes = await docker.exec(["pull", selfInfo.imageRef], {
+        timeoutMs: SELF_UPDATE_PULL_TIMEOUT_MS,
+    });
     if (pullRes.exitCode !== 0) {
         const detail = (pullRes.stderr || pullRes.stdout).trim();
         throw new Error(`Failed to pull Arbour image${detail ? `: ${detail}` : ""}`);

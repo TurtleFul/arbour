@@ -215,9 +215,11 @@ describe("launchSelfUpdate", () => {
 
     test("pins rollback tag and launches detached --rm helper using own known-good image", async () => {
         const calls: string[][] = [];
+        const cwds: Array<string | undefined> = [];
         const mockDocker: DockerCli = {
-            exec: async (args) => {
+            exec: async (args, opts) => {
                 calls.push(args);
+                cwds.push(opts?.cwd);
                 if (args[0] === "image" && args[1] === "inspect") {
                     return ok("sha256:newimage222\n");
                 }
@@ -239,6 +241,10 @@ describe("launchSelfUpdate", () => {
 
         expect(res.status).toBe("handed_off");
         expect(res.helperContainerId).toBe("helper-container-123");
+
+        // Pull must use `docker pull <imageRef>` without a host cwd (which may not exist in-container)
+        expect(calls[0]).toEqual(["pull", SAMPLE_SELF.imageRef]);
+        expect(cwds.every((c) => c === undefined)).toBe(true);
 
         const rollbackTag = buildRollbackTag(SAMPLE_SELF.project, SAMPLE_SELF.service);
         expect(calls).toContainEqual(["tag", SAMPLE_SELF.imageId, rollbackTag]);

@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.2] — 2026-12-22
+
+### Fixed
+
+- **Self-update pull inside container (`backend/self-update.ts`)**:
+    - Fixed `ENOENT: no such file or directory, posix_spawn 'docker'` when triggering a self-update from inside the Arbour container by pulling the configured image directly via `docker pull <imageRef>` instead of passing the host's `workingDir` as `cwd` to `docker compose pull`.
+
 ## [0.11.1] — 2026-12-22
 
 ### Changed
