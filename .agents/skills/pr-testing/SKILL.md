@@ -22,7 +22,10 @@ Follow these rules on every PR and code change in this repository.
     - Pure logic, DB queries/migrations, or HTTP/MCP routers → add unit tests in `backend/__tests__/`, `common/__tests__/`, or `frontend/src/lib/__tests__/`.
     - Socket.IO handlers, auth guards, error paths, or multi-host agent proxying → add integration tests in `backend/__tests__/socket-integration.test.ts` or `backend/__tests__/multi-host-agent.test.ts` using `backend/__tests__/helpers/server-harness.ts` (with its fake `docker` shim).
     - New user-facing UI workflows or Docker Compose interactions → add or extend a Playwright spec in `e2e/*.pw.ts` using `e2e/fixtures.ts`.
-3. **Changes that affect existing tests must update them:**
+3. **Keep tests representative of real setups while staying fast and effective:**
+    - Prefer real boundaries (real SQLite with migrations, real `ArbourServer` child processes, real `Bun.spawn` / lightweight `busybox:stable` Docker containers) over permissive mocks that hide production issues.
+    - Never mock data or environment setup in a way that masks real runtime constraints (such as host paths not existing inside the Arbour container, missing `cwd` directories on `posix_spawn`, or concurrent Docker calls). When mocking is needed for speed or fault injection, enforce real runtime invariants in the mock and pair it with real-process / real-Docker coverage for critical paths.
+4. **Changes that affect existing tests must update them:**
     - If your change modifies behavior, Socket.IO contracts, routes, or UI selectors covered by existing tests, update the corresponding unit, integration, and/or E2E tests in the same PR.
     - Never delete, skip (`test.skip`), or weaken assertions just to silence a failing test unless the tested feature itself was intentionally removed.
 

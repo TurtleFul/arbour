@@ -2,6 +2,14 @@
 
 Arbour uses a three-layer test suite so most regressions are caught in seconds while real browser and Docker Compose journeys stay fast, deterministic, and isolated.
 
+## Core Testing Principle: Realistic, Fast, and Effective
+
+Tests should be **as representative of a real production setup as possible** while staying fast and deterministic:
+
+- **Prefer real boundaries over permissive mocks**: Exercise real SQLite (with migrations), real HTTP/Socket.IO servers, real `Bun.spawn` subprocesses, and lightweight real Docker containers (`busybox:stable`) wherever feasible rather than mocking away the layer where bugs actually happen.
+- **Do not let mocks mask real environment constraints**: Arbour runs inside a Docker container where host paths (such as a stack's or Arbour's own host `workingDir`) may not exist on the container filesystem, Docker operations can run concurrently, and commands have real timeouts. When a mock is used for speed or deterministic fault injection, it must still enforce real runtime invariants (for example, throwing `ENOENT` if `options.cwd` does not exist on disk, or injecting artificial delays to catch missing locks).
+- **Pair fast unit tests with real-runtime verification for critical paths**: Destructive or recovery-critical flows (updates, rollbacks, DB backups, locking, auth) should have fast unit tests for all edge cases _plus_ real-process / real-Docker tests proving the end-to-end behavior matches production.
+
 ## Test Layers Overview
 
 | Layer                                     | Command                                     | Speed   | What It Tests                                                                                                                                                           |
