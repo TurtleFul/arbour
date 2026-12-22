@@ -3,9 +3,10 @@
     import { t } from "svelte-i18n";
     import { socketStore } from "#lib/stores/socket.svelte";
     import { toastStore } from "#lib/stores/toast.svelte";
+    import Icon from "#lib/components/Icon.svelte";
     import type {
+        AutoUpdateMode,
         HostSelfUpdateStatus,
-        SelfUpdateMode,
         SelfUpdateSettings,
     } from "../../../../../common/types";
 
@@ -18,11 +19,8 @@
     let loading = $state(true);
     let saving = $state(false);
     let updating = $state(false);
-    let settings = $state<SelfUpdateSettings>({
-        enabled: false,
-        mode: "scheduled",
-        schedule: "0 4 * * *",
-    });
+    let selectedMode = $state<AutoUpdateMode>("disabled");
+    let schedule = $state("0 4 * * *");
     let hosts = $state<HostSelfUpdateStatus[]>([]);
 
     const rollbackHosts = $derived(
@@ -32,6 +30,19 @@
     );
 
     const anySupported = $derived(hosts.some((h) => h.supported));
+
+    function normalizeCron(raw: string): string {
+        const parts = raw.trim().split(/\s+/);
+        if (parts.length === 6) {
+            return parts.slice(1).join(" ");
+        }
+        return raw.trim();
+    }
+
+    function applySettings(s: SelfUpdateSettings) {
+        selectedMode = !s.enabled ? "disabled" : s.mode === "immediate" ? "immediate" : "scheduled";
+        schedule = s.schedule ?? "0 4 * * *";
+    }
 
     function loadSelfUpdate() {
         loading = true;
@@ -45,11 +56,7 @@
             ) => {
                 loading = false;
                 if (res.ok && res.settings) {
-                    settings = {
-                        enabled: Boolean(res.settings.enabled),
-                        mode: res.settings.mode === "immediate" ? "immediate" : "scheduled",
-                        schedule: res.settings.schedule ?? "0 4 * * *",
-                    };
+                    applySettings(res.settings);
                     hosts = Array.isArray(res.hosts) ? res.hosts : [];
                 } else if (!res.ok) {
                     toastStore.error(res.msg ?? "Failed to load self-update settings");
@@ -59,30 +66,36 @@
     }
 
     function saveSelfUpdate() {
+        const normalizedSchedule = normalizeCron(schedule);
+        if (selectedMode === "scheduled" && !normalizedSchedule) {
+            toastStore.error($t("autoUpdateScheduleRequired"));
+            return;
+        }
+        schedule = normalizedSchedule || schedule;
+
         saving = true;
-        socketStore.getSocket().emit(
-            "setSelfUpdateSettings",
-            {
-                enabled: settings.enabled,
-                mode: settings.mode as SelfUpdateMode,
-                schedule: settings.schedule,
-            },
-            (res: SocketRes & { settings?: SelfUpdateSettings }) => {
-                saving = false;
-                if (res.ok) {
-                    if (res.settings) {
-                        settings = {
-                            enabled: Boolean(res.settings.enabled),
-                            mode: res.settings.mode === "immediate" ? "immediate" : "scheduled",
-                            schedule: res.settings.schedule ?? "0 4 * * *",
-                        };
+        const payload: SelfUpdateSettings = {
+            enabled: selectedMode !== "disabled",
+            mode: selectedMode === "immediate" ? "immediate" : "scheduled",
+            schedule: normalizedSchedule || "0 4 * * *",
+        };
+        socketStore
+            .getSocket()
+            .emit(
+                "setSelfUpdateSettings",
+                payload,
+                (res: SocketRes & { settings?: SelfUpdateSettings }) => {
+                    saving = false;
+                    if (res.ok) {
+                        if (res.settings) {
+                            applySettings(res.settings);
+                        }
+                        toastStore.success($t("Saved"));
+                    } else {
+                        toastStore.error(res.msg ?? "Failed to save self-update settings");
                     }
-                    toastStore.success($t("Saved"));
-                } else {
-                    toastStore.error(res.msg ?? "Failed to save self-update settings");
-                }
-            },
-        );
+                },
+            );
     }
 
     function triggerUpdateNow() {
@@ -129,9 +142,9 @@
     });
 </script>
 
-<div class="self-update-card text-start mx-auto mt-4">
+<div class="self-update-card shadow-box big-padding text-start mx-auto mt-4">
     <div class="d-flex align-items-center justify-content-between mb-2">
-        <h5 class="mb-0">Arbour Auto-Update</h5>
+        <h5 class="mb-0">{$t("autoUpdate")}</h5>
         <button
             type="button"
             class="btn btn-sm btn-outline-primary"
@@ -143,8 +156,8 @@
     </div>
 
     <p class="text-muted small mb-3">
-        Automatically update the main Arbour instance first, verify health within 90s (rolling back
-        image &amp; database on failure), then update connected hosts sequentially.
+        Updates the main Arbour instance first, verifies health within 90s (rolling back image &amp;
+        database on failure), then updates connected hosts sequentially.
     </p>
 
     {#if rollbackHosts.length > 0}
@@ -163,75 +176,85 @@
         </div>
     {/if}
 
-    <form
-        onsubmit={(e) => {
-            e.preventDefault();
-            saveSelfUpdate();
-        }}
-    >
-        <div class="form-check form-switch mb-3">
-            <input
-                id="self-update-enabled"
-                class="form-check-input"
-                type="checkbox"
-                bind:checked={settings.enabled}
-                disabled={loading || saving}
-            />
-            <label class="form-check-label" for="self-update-enabled">
-                Enable automatic Arbour self-updates
+    <div>
+        <!-- svelte-ignore a11y_label_has_associated_control -->
+        <label class="form-label">{$t("autoUpdateMode")}</label>
+        <div class="radio-group">
+            <label class="form-check form-check-inline">
+                <input
+                    id="self-update-mode-disabled"
+                    class="form-check-input"
+                    type="radio"
+                    bind:group={selectedMode}
+                    value="disabled"
+                    disabled={loading || saving}
+                />
+                <span class="form-check-label">{$t("disabled")}</span>
+            </label>
+            <label class="form-check form-check-inline">
+                <input
+                    id="self-update-mode-immediate"
+                    class="form-check-input"
+                    type="radio"
+                    bind:group={selectedMode}
+                    value="immediate"
+                    disabled={loading || saving}
+                />
+                <span class="form-check-label">{$t("autoUpdateImmediate")}</span>
+            </label>
+            <label class="form-check form-check-inline">
+                <input
+                    id="self-update-mode-scheduled"
+                    class="form-check-input"
+                    type="radio"
+                    bind:group={selectedMode}
+                    value="scheduled"
+                    disabled={loading || saving}
+                />
+                <span class="form-check-label">{$t("autoUpdateScheduled")}</span>
             </label>
         </div>
+    </div>
 
-        {#if settings.enabled}
-            <div class="mb-3">
-                <label class="form-label small" for="self-update-mode">Update Mode</label>
-                <select
-                    id="self-update-mode"
-                    class="form-select form-select-sm"
-                    bind:value={settings.mode}
-                    disabled={loading || saving}
-                >
-                    <option value="immediate">Immediate (when a new image is detected)</option>
-                    <option value="scheduled">Scheduled (cron)</option>
-                </select>
-            </div>
-
-            {#if settings.mode === "scheduled"}
-                <div class="mb-3">
-                    <label class="form-label small" for="self-update-schedule">
-                        Cron Schedule (5-field)
-                    </label>
-                    <input
-                        id="self-update-schedule"
-                        class="form-control form-control-sm"
-                        type="text"
-                        placeholder="0 4 * * *"
-                        bind:value={settings.schedule}
-                        disabled={loading || saving}
-                    />
-                </div>
-            {/if}
-        {/if}
-
-        <div class="d-flex gap-2">
-            <button
-                type="submit"
-                class="btn btn-sm btn-primary"
+    {#if selectedMode === "scheduled"}
+        <div class="mt-3">
+            <label class="form-label" for="self-update-schedule">{$t("autoUpdateSchedule")}</label>
+            <input
+                id="self-update-schedule"
+                class="form-control monospace"
+                bind:value={schedule}
+                placeholder="0 4 * * *"
                 disabled={loading || saving}
-                data-testid="save-self-update"
-            >
-                {saving ? "Saving…" : $t("Save")}
-            </button>
-            <button
-                type="button"
-                class="btn btn-sm btn-outline-secondary"
-                disabled={loading}
-                onclick={loadSelfUpdate}
-            >
-                Refresh Status
-            </button>
+                onblur={() => (schedule = normalizeCron(schedule))}
+            />
+            <div class="form-text">{$t("autoUpdateCronHint")}</div>
         </div>
-    </form>
+    {/if}
+
+    {#if selectedMode === "immediate"}
+        <div class="form-text mt-2">{$t("autoUpdateImmediateHint")}</div>
+    {/if}
+
+    <div class="d-flex gap-2 mt-3">
+        <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            disabled={loading || saving}
+            onclick={saveSelfUpdate}
+            data-testid="save-self-update"
+        >
+            <Icon name="floppy-disk" />
+            {saving ? "Saving…" : $t("saveSettings")}
+        </button>
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            disabled={loading}
+            onclick={loadSelfUpdate}
+        >
+            Refresh Status
+        </button>
+    </div>
 
     {#if hosts.length > 0}
         <div class="mt-3 pt-3 border-top">
@@ -271,9 +294,12 @@
 <style>
     .self-update-card {
         max-width: 480px;
-        padding: 1rem;
-        border-radius: var(--arbour-radius);
-        background: var(--arbour-bg-body);
-        border: 1px solid var(--arbour-border-color);
+    }
+
+    .radio-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 0.25rem;
     }
 </style>

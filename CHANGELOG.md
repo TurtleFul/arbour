@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.1] — 2026-12-22
+
+### Changed
+
+- **Settings → About self-update UI (`frontend/src/lib/components/settings/SelfUpdate.svelte`)**:
+    - Aligned the Arbour Auto-Update controls with the stack auto-update UI pattern using inline radio buttons (`Disabled` / `Immediate` / `Scheduled`), a `monospace` cron schedule input with `onblur` normalization, and matching card/button styling instead of a native `<select>` dropdown.
+
 ## [0.11.0] — 2026-12-22
 
 Adds **safe Arbour self-updating** across the main instance and all connected hosts, with automatic image + SQLite database rollback if a new release fails health checks, and hides Arbour's own Compose stack from normal stack management.

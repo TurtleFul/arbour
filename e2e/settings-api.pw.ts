@@ -62,31 +62,26 @@ test.describe("Settings & API/MCP persistence", () => {
         const spec = await res.json();
         expect(spec.openapi).toBeTruthy();
 
-        // 4. Arbour Self-Update settings (Settings -> About): toggle, mode, schedule persistence
+        // 4. Arbour Self-Update settings (Settings -> About): radio mode & schedule persistence
         await page.goto(`${baseUrl}/settings/about`, { waitUntil: "domcontentloaded" });
-        const selfUpdateToggle = page.locator("#self-update-enabled");
-        await expect(selfUpdateToggle).toBeVisible({ timeout: 15_000 });
-        await expect(selfUpdateToggle).toBeEnabled({ timeout: 15_000 });
+        const scheduledRadio = page.locator("#self-update-mode-scheduled");
+        await expect(scheduledRadio).toBeVisible({ timeout: 15_000 });
+        await expect(scheduledRadio).toBeEnabled({ timeout: 15_000 });
 
-        await selfUpdateToggle.check();
-        const modeSelect = page.locator("#self-update-mode");
-        await expect(modeSelect).toBeVisible({ timeout: 5_000 });
-        await modeSelect.selectOption("scheduled");
+        await scheduledRadio.check();
         const scheduleInput = page.locator("#self-update-schedule");
+        await expect(scheduleInput).toBeVisible({ timeout: 5_000 });
         await scheduleInput.fill("30 3 * * *");
         await page.getByTestId("save-self-update").click();
 
         await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(page.locator("#self-update-enabled")).toBeChecked({ timeout: 15_000 });
-        await expect(page.locator("#self-update-mode")).toHaveValue("scheduled", {
-            timeout: 15_000,
-        });
+        await expect(page.locator("#self-update-mode-scheduled")).toBeChecked({ timeout: 15_000 });
         await expect(page.locator("#self-update-schedule")).toHaveValue("30 3 * * *", {
             timeout: 15_000,
         });
 
         // Reset back to disabled cleanly
-        await page.locator("#self-update-enabled").uncheck();
+        await page.locator("#self-update-mode-disabled").check();
         await page.getByTestId("save-self-update").click();
     });
 });
