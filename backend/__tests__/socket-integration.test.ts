@@ -242,6 +242,13 @@ describe("Socket.IO protocol & fake-Docker integration", () => {
             schedule: "0 4 * * *",
         });
         expect(disableSelfRes.ok).toBe(true);
+
+        // Triggering fleet self-update on a non-containerized server returns clean unsupported outcome
+        const triggerRes = await client.emitAck<
+            BasicRes & { outcome?: { mainStatus: string; agents: unknown[] } }
+        >("triggerFleetSelfUpdate");
+        expect(triggerRes.ok).toBe(true);
+        expect(triggerRes.outcome?.mainStatus).toBe("unsupported");
     });
 
     test("concurrent updateService calls on the same stack are serialized with zero overlapping compose up runs", async () => {

@@ -8,6 +8,7 @@ import {
     buildRollbackTag,
     consumeSelfUpdateResult,
     executeSelfUpdateHelper,
+    launchSelfUpdate,
 } from "../self-update";
 import type { SelfUpdateHelperConfig } from "../self-update";
 
@@ -36,6 +37,50 @@ async function buildSimImage(
 }
 
 describe("Self-update real-Docker end-to-end rollback verification", () => {
+    test(
+        "launchSelfUpdate runs real docker pull even when host workingDir does not exist in-container",
+        async () => {
+            if (!(await isDockerAvailable())) {
+                return;
+            }
+
+            // Ensure busybox:stable is present and read its real local image ID
+            const pullSeed = await exec("docker", ["pull", "busybox:stable"], {
+                timeoutMs: 60_000,
+            });
+            expect(pullSeed.exitCode).toBe(0);
+            const idRes = await exec(
+                "docker",
+                ["image", "inspect", "busybox:stable", "--format", "{{.Id}}"],
+                { timeoutMs: 10_000 },
+            );
+            const imageId = idRes.stdout.trim();
+            expect(imageId).toMatch(/^sha256:/);
+
+            // workingDir intentionally points to a host path that does NOT exist locally,
+            // mirroring the real Arbour container where the host compose dir is not mounted.
+            const res = await launchSelfUpdate({
+                selfInfo: {
+                    containerId: "a".repeat(64),
+                    imageId,
+                    imageRef: "busybox:stable",
+                    project: "arbour-real-pull-test",
+                    service: "arbour",
+                    workingDir: "/nonexistent-host-path-not-in-container",
+                    configFiles: ["/nonexistent-host-path-not-in-container/compose.yaml"],
+                    dataMount: null,
+                },
+                dataDir: os.tmpdir(),
+                trigger: "manual",
+                skipBackup: true,
+            });
+
+            expect(res.status).toBe("up_to_date");
+            expect(res.toImageId).toBe(imageId);
+        },
+        { timeout: 60_000 },
+    );
+
     test(
         "upgrades healthy v2, rolls back crashing v2 with DB restore, and rolls back unhealthy v2",
         async () => {

@@ -31,6 +31,25 @@ function fail(stderr = "error", exitCode = 1): ExecResult {
     return { exitCode, stdout: "", stderr };
 }
 
+/**
+ * Wrap a mock DockerCli so it enforces real Bun.spawn/posix_spawn invariants
+ * (e.g. throwing ENOENT if `options.cwd` does not exist on disk).
+ */
+function strictMockDocker(
+    handler: (args: string[], options?: { cwd?: string }) => Promise<ExecResult>,
+): DockerCli {
+    return {
+        exec: async (args, options) => {
+            if (options?.cwd && !fs.existsSync(options.cwd)) {
+                throw new Error(
+                    `ENOENT: no such file or directory, posix_spawn 'docker' (cwd=${options.cwd})`,
+                );
+            }
+            return await handler(args, options);
+        },
+    };
+}
+
 const SAMPLE_SELF: SelfContainerInfo = {
     containerId: "a".repeat(64),
     imageId: "sha256:oldimage111",
@@ -190,15 +209,13 @@ describe("SQLite backup and restore", () => {
 describe("launchSelfUpdate", () => {
     test("returns up_to_date without spawning helper when pulled image matches current image", async () => {
         const calls: string[][] = [];
-        const mockDocker: DockerCli = {
-            exec: async (args) => {
-                calls.push(args);
-                if (args[0] === "image" && args[1] === "inspect") {
-                    return ok(`${SAMPLE_SELF.imageId}\n`);
-                }
-                return ok();
-            },
-        };
+        const mockDocker = strictMockDocker(async (args) => {
+            calls.push(args);
+            if (args[0] === "image" && args[1] === "inspect") {
+                return ok(`${SAMPLE_SELF.imageId}\n`);
+            }
+            return ok();
+        });
 
         const res = await launchSelfUpdate({
             selfInfo: SAMPLE_SELF,
@@ -216,19 +233,17 @@ describe("launchSelfUpdate", () => {
     test("pins rollback tag and launches detached --rm helper using own known-good image", async () => {
         const calls: string[][] = [];
         const cwds: Array<string | undefined> = [];
-        const mockDocker: DockerCli = {
-            exec: async (args, opts) => {
-                calls.push(args);
-                cwds.push(opts?.cwd);
-                if (args[0] === "image" && args[1] === "inspect") {
-                    return ok("sha256:newimage222\n");
-                }
-                if (args[0] === "run") {
-                    return ok("helper-container-123\n");
-                }
-                return ok();
-            },
-        };
+        const mockDocker = strictMockDocker(async (args, opts) => {
+            calls.push(args);
+            cwds.push(opts?.cwd);
+            if (args[0] === "image" && args[1] === "inspect") {
+                return ok("sha256:newimage222\n");
+            }
+            if (args[0] === "run") {
+                return ok("helper-container-123\n");
+            }
+            return ok();
+        });
 
         const res = await launchSelfUpdate({
             selfInfo: SAMPLE_SELF,
@@ -262,18 +277,16 @@ describe("launchSelfUpdate", () => {
 
     test("cleans up rollback tag if docker run fails (leaving Arbour untouched)", async () => {
         const calls: string[][] = [];
-        const mockDocker: DockerCli = {
-            exec: async (args) => {
-                calls.push(args);
-                if (args[0] === "image" && args[1] === "inspect") {
-                    return ok("sha256:newimage222\n");
-                }
-                if (args[0] === "run") {
-                    return fail("Conflict. Container name already in use");
-                }
-                return ok();
-            },
-        };
+        const mockDocker = strictMockDocker(async (args) => {
+            calls.push(args);
+            if (args[0] === "image" && args[1] === "inspect") {
+                return ok("sha256:newimage222\n");
+            }
+            if (args[0] === "run") {
+                return fail("Conflict. Container name already in use");
+            }
+            return ok();
+        });
 
         await expect(
             launchSelfUpdate({
