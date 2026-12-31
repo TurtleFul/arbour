@@ -37,6 +37,11 @@ const ROUTES = [
         readySelector: "form",
     },
     {
+        name: "settings-notifications",
+        path: "/settings/notifications",
+        readySelector: "#notificationsEnabled",
+    },
+    {
         name: "settings-api",
         path: "/settings/api",
         readySelector: "#apiMcpEnabled",

@@ -64,6 +64,9 @@ import {
     faCompress,
     faBan,
     faClipboardList,
+    faBell,
+    faBellSlash,
+    faPaperPlane,
 } from "@fortawesome/free-solid-svg-icons";
 
 library.add(
@@ -130,6 +133,9 @@ library.add(
     faCompress,
     faBan,
     faClipboardList,
+    faBell,
+    faBellSlash,
+    faPaperPlane,
 );
 
 export function getIconHtml(name: string, extraClass = ""): string {

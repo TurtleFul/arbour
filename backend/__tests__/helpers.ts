@@ -8,8 +8,16 @@ import migration0001 from "../db/migrations/0001_stack_auto_update.sql" with { t
 import migration0002 from "../db/migrations/0002_service_event_log.sql" with { type: "text" };
 import migration0003 from "../db/migrations/0003_api_oauth.sql" with { type: "text" };
 import migration0004 from "../db/migrations/0004_indexes.sql" with { type: "text" };
+import migration0005 from "../db/migrations/0005_stack_notifications.sql" with { type: "text" };
 
-const allMigrations = [migration0000, migration0001, migration0002, migration0003, migration0004];
+const allMigrations = [
+    migration0000,
+    migration0001,
+    migration0002,
+    migration0003,
+    migration0004,
+    migration0005,
+];
 
 function runMigrations(sqlite: Database) {
     for (const migration of allMigrations) {

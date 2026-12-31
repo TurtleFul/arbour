@@ -49,8 +49,11 @@ import { AgentMaintenanceSocketHandler } from "./agent-socket-handlers/agent-mai
 import { StackAutoUpdateSocketHandler } from "./agent-socket-handlers/stack-auto-update-socket-handler";
 import { SelfUpdateSocketHandler } from "./agent-socket-handlers/self-update-socket-handler";
 import { SelfUpdateHubSocketHandler } from "./socket-handlers/self-update-hub-socket-handler";
+import { NotificationSocketHandler } from "./socket-handlers/notification-socket-handler";
+import { StackNotificationSocketHandler } from "./agent-socket-handlers/stack-notification-socket-handler";
 import { StackAutoUpdateManager } from "./stack-auto-update-manager";
 import { SelfUpdateManager } from "./self-update-manager";
+import { NotificationManager } from "./notifications/notification-manager";
 
 export class ArbourServer {
     app: Express;
@@ -72,6 +75,7 @@ export class ArbourServer {
         new MainSocketHandler(),
         new ManageAgentSocketHandler(),
         new SelfUpdateHubSocketHandler(),
+        new NotificationSocketHandler(),
     ];
 
     agentProxySocketHandler = new AgentProxySocketHandler();
@@ -85,10 +89,12 @@ export class ArbourServer {
         new AgentMaintenanceSocketHandler(),
         new StackAutoUpdateSocketHandler(),
         new SelfUpdateSocketHandler(),
+        new StackNotificationSocketHandler(),
     ];
 
     autoUpdateManager: StackAutoUpdateManager = new StackAutoUpdateManager(this);
     selfUpdateManager: SelfUpdateManager = new SelfUpdateManager(this);
+    notificationManager: NotificationManager = new NotificationManager(this);
 
     hostPool: HostConnectionPool = new HostConnectionPool();
     stackService: StackService = new StackService(this);
@@ -492,6 +498,26 @@ export class ArbourServer {
                 log.error("selfUpdate", "Failed to initialize self-update manager: " + e);
             });
 
+            this.hostPool.setNotificationCallbacks({
+                onHostStatusChange: (endpoint, hostName, status) => {
+                    this.notificationManager.onHostStatusChange(endpoint, hostName, status);
+                },
+                onRemoteNotificationEvent: (hostName, endpoint, payload) => {
+                    this.notificationManager
+                        .handleRemoteEvent(hostName, endpoint, payload)
+                        .catch((err) => {
+                            log.error(
+                                "notifications",
+                                `Failed handling remote notification event from '${endpoint}': ${err}`,
+                            );
+                        });
+                },
+            });
+
+            this.notificationManager.init().catch((e) => {
+                log.error("notifications", "Failed to initialize notification manager: " + e);
+            });
+
             // Update stack properties every 5 Minutes
             this.stackDataTimer = setTimeout(
                 () => {
@@ -538,6 +564,7 @@ export class ArbourServer {
             latestVersion: latestVersionProperty,
             isContainer,
             primaryHostname: await Settings.get("primaryHostname"),
+            notificationsEnabled: await this.notificationManager.isEnabled(),
             //serverTimezone: await this.getTimezone(),
             //serverTimezoneOffset: this.getTimezoneOffset(),
         });
@@ -702,6 +729,21 @@ export class ArbourServer {
                 while (idx < managed.length) {
                     const stack = managed[idx++];
                     await stack.updateImageInfos();
+                    for (const service of stack.getServicesWithAvailableImageUpdates()) {
+                        await this.notificationManager
+                            .notifyImageUpdateAvailable(
+                                stack.name,
+                                service.name,
+                                service.image,
+                                service.remoteImageDigest,
+                            )
+                            .catch((err) => {
+                                log.error(
+                                    "notifications",
+                                    `Failed sending image update alert: ${err}`,
+                                );
+                            });
+                    }
                     await this.autoUpdateManager.onImageUpdateDetected(stack);
                 }
             };
@@ -899,6 +941,7 @@ export class ArbourServer {
         checkVersion.stopInterval();
         this.autoUpdateManager.stopAll();
         this.selfUpdateManager.stop();
+        this.notificationManager.stop();
         this.hostPool.disconnectAll();
         Terminal.closeAll();
         this.io?.disconnectSockets(true);

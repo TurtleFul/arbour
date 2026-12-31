@@ -12,6 +12,7 @@ import type { ArbourServer } from "../arbour-server";
 import { OAuthRouter } from "../routers/oauth-router";
 import { ApiRouter } from "../routers/api-router";
 import { McpRouter } from "../routers/mcp-router";
+import { NotificationManager } from "../notifications/notification-manager";
 import {
     createAuthorizationCode,
     exchangeAuthorizationCode,
@@ -79,8 +80,36 @@ function createMockServer(): ArbourServer {
             deleteStack: async () => ({
                 execResult: { exitCode: 0, stdout: "deleted", stderr: "", durationMs: 10 },
             }),
+            getStackNotificationSettings: async (_host: string, name: string) =>
+                mockServer.notificationManager.getStackSettings(name),
+            setStackNotificationSettings: async (_host: string, name: string, muted: boolean) =>
+                mockServer.notificationManager.setStackMuted(name, muted),
+        },
+        hostPool: {
+            listHosts: () => [
+                {
+                    id: "local",
+                    endpoint: "",
+                    name: "Local",
+                    url: "",
+                    isLocal: true,
+                    status: "online",
+                },
+            ],
+            startNotificationMonitoring: () => {},
+            stopNotificationMonitoring: () => {},
         },
     } as unknown as ArbourServer;
+
+    mockServer.notificationManager = new NotificationManager(mockServer, {
+        dockerMonitorOptions: {
+            spawnProcess: () => ({
+                stdout: null,
+                exited: new Promise<number>(() => {}),
+                kill: () => {},
+            }),
+        },
+    });
 
     app.use(new OAuthRouter().create(app, mockServer));
     app.use(new ApiRouter().create(app, mockServer));
@@ -339,5 +368,115 @@ describe("MCP Streamable HTTP layer", () => {
         expect(lastTrigger).toBe("api");
 
         await client.close();
+    });
+
+    test("exposes notification REST API and MCP tools with proper scope enforcement and secret masking", async () => {
+        await setApiMcpSettings({
+            apiMcpEnabled: true,
+            apiAllowedScopes: ["notifications:read", "notifications:write"],
+        });
+
+        const readOnlyToken = await mintAccessToken(["notifications:read"]);
+        const rwToken = await mintAccessToken(["notifications:read", "notifications:write"]);
+
+        // Read-only token can read settings, cannot update
+        const getRes = await fetch(`${baseUrl}/api/v1/notifications/settings`, {
+            headers: { authorization: `Bearer ${readOnlyToken}` },
+        });
+        expect(getRes.status).toBe(200);
+        const getJson = (await getRes.json()) as {
+            ok: boolean;
+            data: { settings: { enabled: boolean } };
+        };
+        expect(getJson.ok).toBe(true);
+        expect(getJson.data.settings.enabled).toBe(false);
+
+        const forbiddenPut = await fetch(`${baseUrl}/api/v1/notifications/settings`, {
+            method: "PUT",
+            headers: {
+                authorization: `Bearer ${readOnlyToken}`,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify({ enabled: true }),
+        });
+        expect(forbiddenPut.status).toBe(403);
+
+        // Read-write token can update notification settings and secrets stay masked
+        const putRes = await fetch(`${baseUrl}/api/v1/notifications/settings`, {
+            method: "PUT",
+            headers: {
+                authorization: `Bearer ${rwToken}`,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify({
+                enabled: true,
+                cooldownMinutes: 7,
+                ntfy: {
+                    enabled: true,
+                    serverUrl: "https://ntfy.sh",
+                    topic: "api-test-topic",
+                    authType: "token",
+                    token: "tk_api_secret",
+                },
+            }),
+        });
+        expect(putRes.status).toBe(200);
+        const putJson = (await putRes.json()) as {
+            ok: boolean;
+            data: { settings: { ntfy: Record<string, unknown> } };
+        };
+        expect(putJson.data.settings.ntfy.hasToken).toBe(true);
+        expect(putJson.data.settings.ntfy.token).toBeUndefined();
+
+        // Per-stack mute REST endpoints
+        const mutePut = await fetch(`${baseUrl}/api/v1/hosts/local/stacks/nginx/notifications`, {
+            method: "PUT",
+            headers: {
+                authorization: `Bearer ${rwToken}`,
+                "content-type": "application/json",
+            },
+            body: JSON.stringify({ muted: true }),
+        });
+        expect(mutePut.status).toBe(200);
+
+        const muteGet = await fetch(`${baseUrl}/api/v1/hosts/local/stacks/nginx/notifications`, {
+            headers: { authorization: `Bearer ${readOnlyToken}` },
+        });
+        expect(muteGet.status).toBe(200);
+        const muteJson = (await muteGet.json()) as {
+            data: { settings: { muted: boolean } };
+        };
+        expect(muteJson.data.settings.muted).toBe(true);
+
+        // MCP tools exposed for notifications:read + notifications:write
+        const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+            requestInit: { headers: { authorization: `Bearer ${rwToken}` } },
+        });
+        const mcpClient = new Client({ name: "notif-mcp-client", version: "1.0.0" });
+        await mcpClient.connect(transport);
+
+        const tools = await mcpClient.listTools();
+        const names = tools.tools.map((t) => t.name);
+        expect(names).toContain("get_notification_settings");
+        expect(names).toContain("update_notification_settings");
+        expect(names).toContain("test_notification");
+        expect(names).toContain("get_stack_notification_settings");
+        expect(names).toContain("set_stack_notification_settings");
+
+        const mcpGet = await mcpClient.callTool({
+            name: "get_notification_settings",
+            arguments: {},
+        });
+        const mcpGetText = (mcpGet.content as { type: string; text: string }[])[0].text;
+        expect(mcpGetText).toContain("api-test-topic");
+        expect(mcpGetText).not.toContain("tk_api_secret");
+
+        const mcpUnmute = await mcpClient.callTool({
+            name: "set_stack_notification_settings",
+            arguments: { host: "local", name: "nginx", muted: false },
+        });
+        expect(mcpUnmute.isError).toBeFalsy();
+
+        await mcpClient.close();
     });
 });

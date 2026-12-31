@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] — 2026-12-31
+
+Adds **notifications and alerting** with native **`ntfy`** and **Generic Webhook** support, live Docker container crash and healthcheck monitoring, hub-centralized multi-host alert forwarding, per-stack muting, and scoped REST API & MCP endpoints.
+
+### Added
+
+- **Notifications settings page (`Settings → Notifications`)**:
+    - Added a master enable toggle, configurable per-container alert cooldown (in minutes, default `5`), and individual toggles for 9 alert categories: **container crashed / OOM killed**, **container unhealthy**, **container recovered**, **stack / container up & down**, **image update available**, **automated update succeeded**, **automated update failed**, **Arbour self-update**, and **remote host offline & online**.
+    - Added native **`ntfy`** provider configuration (server URL supporting self-hosted HTTP/HTTPS servers, topic, None / Access Token Bearer / Basic authentication, automatic severity-based or fixed priority, emoji tags, optional Arbour click-back base URL, and **Send Test** button).
+    - Added **Generic Webhook** provider configuration (URL, optional `Authorization` header, custom headers, optional HMAC-SHA256 signing via `X-Arbour-Signature-256`, structured JSON payload, and **Send Test** button).
+    - Secrets (tokens, passwords, `Authorization` headers, and signing secrets) are redacted from logs and masked on read (`hasToken`, `hasPassword`, `hasAuthHeader`, `hasSigningSecret`), with preserve-unless-changed and explicit clear semantics.
+- **Live Docker event monitoring (`backend/notifications/docker-event-monitor.ts`)**:
+    - Monitors `docker events` for all Docker Compose stacks visible in Arbour (both Arbour-managed and unmanaged stacks) while ignoring standalone/ephemeral containers.
+    - Detects unexpected non-zero exits, OOM kills (deduped against the trailing `die` event), `unhealthy` transitions, `healthy` recoveries, and external container starts/stops.
+    - Automatically suppresses false crash and up/down alerts during intentional Arbour actions and skips manual UI clicks for update and lifecycle notifications.
+- **Per-stack notification muting (`0005_stack_notifications.sql`, `ComposePage.svelte`)**:
+    - Added a **Mute notifications for this stack** toggle on each stack page (for both managed and unmanaged stacks), automatically hidden when global notifications are disabled.
+- **Hub-centralized multi-host alerting (`backend/host-connection-pool.ts`, `backend/notifications/notification-manager.ts`)**:
+    - Remote Arbour hosts forward notification events to the hub over authenticated Socket.IO connections; the hub dispatches alerts tagged with the originating host name and monitors remote hosts for sustained offline/online transitions (with a 15-second offline grace period).
+- **Notifications REST API & MCP tools (`backend/routers/api-router.ts`, `backend/routers/mcp-router.ts`)**:
+    - Added `notifications:read` and `notifications:write` OAuth scopes.
+    - Added `/api/v1/notifications/settings`, `/api/v1/notifications/test`, `/api/v1/hosts/:host/stacks/:name/notifications`, OpenAPI documentation, and corresponding MCP tools (`get_notification_settings`, `update_notification_settings`, `test_notification`, `get_stack_notification_settings`, `set_stack_notification_settings`).
+- **Notification & realistic self-update tests**:
+    - Added unit tests (`backend/__tests__/notifications.test.ts`), Socket.IO & multi-host integration tests (`backend/__tests__/notifications-integration.test.ts`), REST API/MCP scope & masking tests (`backend/__tests__/api-mcp.test.ts`), and Playwright E2E + 6-theme WCAG AA audit coverage (`e2e/notifications.pw.ts`, `e2e/theme-audit.pw.ts`).
+    - Hardened self-update spawn tests to enforce real `cwd` checks and added real-Docker `launchSelfUpdate` coverage (`backend/__tests__/self-update-docker.test.ts`).
+
 ## [0.11.2] — 2026-12-22
 
 ### Fixed

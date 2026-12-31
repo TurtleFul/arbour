@@ -5,6 +5,8 @@ export const API_SCOPES = [
     "stacks:operate",
     "stacks:write",
     "stacks:delete",
+    "notifications:read",
+    "notifications:write",
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -64,6 +66,22 @@ export const API_SCOPE_METADATA: Record<ApiScope, ScopeMetadata> = {
         label: "Delete Stacks",
         description: "Tear down and permanently remove stack directories.",
         risk: "destructive",
+        defaultAllowed: false,
+    },
+    "notifications:read": {
+        scope: "notifications:read",
+        label: "Read Notification Settings",
+        description:
+            "Read notification configuration (with secrets masked) and per-stack notification mute status.",
+        risk: "low",
+        defaultAllowed: true,
+    },
+    "notifications:write": {
+        scope: "notifications:write",
+        label: "Manage Notifications",
+        description:
+            "Update notification providers and event triggers, mute or unmute stacks, and send test notifications.",
+        risk: "medium",
         defaultAllowed: false,
     },
 };

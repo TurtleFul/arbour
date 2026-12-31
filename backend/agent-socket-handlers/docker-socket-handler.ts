@@ -37,21 +37,23 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     );
                     // A port conflict etc. only surfaces at `compose up`; if a brand-new
                     // stack fails to come up, roll it back so it isn't left behind.
-                    await deployStackWithRollback({
-                        isAdd: isAdd === true,
-                        deploy: () => stack.deploy(socket),
-                        rollback: async () => {
-                            try {
-                                await stack.delete(socket);
-                            } catch (cleanupError) {
-                                log.error(
-                                    "deployStack",
-                                    `Rollback of '${stack.name}' failed: ${cleanupError}`,
-                                );
-                            }
-                            server.sendStackList();
-                        },
-                    });
+                    await server.notificationManager.runIntentionalOp(stack.name, "", () =>
+                        deployStackWithRollback({
+                            isAdd: isAdd === true,
+                            deploy: () => stack.deploy(socket),
+                            rollback: async () => {
+                                try {
+                                    await stack.delete(socket);
+                                } catch (cleanupError) {
+                                    log.error(
+                                        "deployStack",
+                                        `Rollback of '${stack.name}' failed: ${cleanupError}`,
+                                    );
+                                }
+                                server.sendStackList();
+                            },
+                        }),
+                    );
                     logServiceEvent(stack.name, "", "deploy", "manual", true);
                     server.sendStackList();
                     callbackResult(
@@ -105,13 +107,16 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 const stack = await Stack.getStack(server, name);
 
                 try {
-                    await stack.delete(socket);
+                    await server.notificationManager.runIntentionalOp(stack.name, "", () =>
+                        stack.delete(socket),
+                    );
                 } catch (e) {
                     server.sendStackList();
                     throw e;
                 }
 
                 await server.autoUpdateManager.deleteSettings(stack.name);
+                server.notificationManager.deleteStackMute(stack.name);
                 server.sendStackList();
                 callbackResult(
                     {
@@ -230,7 +235,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const stack = await Stack.getStack(server, stackName);
-                await stack.start(socket);
+                await server.notificationManager.runIntentionalOp(stackName, "", () =>
+                    stack.start(socket),
+                );
                 logServiceEvent(stackName, "", "start", "manual", true);
                 callbackResult(
                     {
@@ -264,7 +271,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const stack = await Stack.getStack(server, stackName);
-                await stack.stop(socket);
+                await server.notificationManager.runIntentionalOp(stackName, "", () =>
+                    stack.stop(socket),
+                );
                 logServiceEvent(stackName, "", "stop", "manual", true);
                 callbackResult(
                     {
@@ -296,7 +305,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const stack = await Stack.getStack(server, stackName);
-                await stack.restart(socket);
+                await server.notificationManager.runIntentionalOp(stackName, "", () =>
+                    stack.restart(socket),
+                );
                 logServiceEvent(stackName, "", "restart", "manual", true);
                 callbackResult(
                     {
@@ -344,7 +355,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
 
                     const stack = await Stack.getStack(server, stackName);
                     try {
-                        await stack.update(socket, pruneAfterUpdate, pruneAllAfterUpdate);
+                        await server.notificationManager.runIntentionalOp(stackName, "", () =>
+                            stack.update(socket, pruneAfterUpdate, pruneAllAfterUpdate),
+                        );
                     } catch (err) {
                         logServiceEvent(stackName, "", "update", "manual", false);
                         throw err;
@@ -375,7 +388,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
 
                 const stack = await Stack.getStack(server, stackName);
-                await stack.down(socket);
+                await server.notificationManager.runIntentionalOp(stackName, "", () =>
+                    stack.down(socket),
+                );
                 logServiceEvent(stackName, "", "down", "manual", true);
                 callbackResult(
                     {
@@ -407,7 +422,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     }
 
                     const stack = await Stack.getStack(server, stackName);
-                    await stack.stopService(socket, serviceName);
+                    await server.notificationManager.runIntentionalOp(stackName, serviceName, () =>
+                        stack.stopService(socket, serviceName),
+                    );
                     logServiceEvent(stackName, serviceName, "stop", "manual", true);
                     callbackResult(
                         {
@@ -440,7 +457,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     }
 
                     const stack = await Stack.getStack(server, stackName);
-                    await stack.startService(socket, serviceName);
+                    await server.notificationManager.runIntentionalOp(stackName, serviceName, () =>
+                        stack.startService(socket, serviceName),
+                    );
                     logServiceEvent(stackName, serviceName, "start", "manual", true);
                     callbackResult(
                         {
@@ -473,7 +492,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     }
 
                     const stack = await Stack.getStack(server, stackName);
-                    await stack.restartService(socket, serviceName);
+                    await server.notificationManager.runIntentionalOp(stackName, serviceName, () =>
+                        stack.restartService(socket, serviceName),
+                    );
                     logServiceEvent(stackName, serviceName, "restart", "manual", true);
                     callbackResult(
                         {
@@ -506,7 +527,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     }
 
                     const stack = await Stack.getStack(server, stackName);
-                    await stack.recreateService(socket, serviceName);
+                    await server.notificationManager.runIntentionalOp(stackName, serviceName, () =>
+                        stack.recreateService(socket, serviceName),
+                    );
                     logServiceEvent(stackName, serviceName, "recreate", "manual", true);
                     callbackResult(
                         {
@@ -554,11 +577,16 @@ export class DockerSocketHandler extends AgentSocketHandler {
 
                     const stack = await Stack.getStack(server, stackName);
                     try {
-                        await stack.updateService(
-                            socket,
+                        await server.notificationManager.runIntentionalOp(
+                            stackName,
                             serviceName,
-                            pruneAfterUpdate,
-                            pruneAllAfterUpdate,
+                            () =>
+                                stack.updateService(
+                                    socket,
+                                    serviceName,
+                                    pruneAfterUpdate,
+                                    pruneAllAfterUpdate,
+                                ),
                         );
                     } catch (err) {
                         logServiceEvent(stackName, serviceName, "update", "manual", false);

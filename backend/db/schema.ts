@@ -37,6 +37,11 @@ export const stackAutoUpdate = sqliteTable("stack_auto_update", {
     schedule: text("schedule"),
 });
 
+export const stackNotification = sqliteTable("stack_notification", {
+    stackName: text("stack_name").primaryKey(),
+    muted: integer("muted", { mode: "boolean" }).notNull().default(false),
+});
+
 export const serviceEventLog = sqliteTable("service_event_log", {
     id: integer("id").primaryKey({ autoIncrement: true }),
     stackName: text("stack_name").notNull(),

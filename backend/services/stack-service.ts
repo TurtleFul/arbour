@@ -126,24 +126,33 @@ export class StackService {
 
             let execResult: HeadlessExecResult | undefined;
             if (input.deploy) {
-                await deployStackWithRollback({
-                    isAdd: input.isAdd,
-                    deploy: async () => {
-                        execResult = await stack.deployHeadless();
-                    },
-                    rollback: async () => {
-                        try {
-                            await stack.deleteHeadless({ forceCleanup: true });
-                        } catch (cleanupError) {
-                            log.error(
-                                "stack-service",
-                                `Rollback of '${stack.name}' failed: ${cleanupError}`,
-                            );
-                        }
-                        this.server.sendStackList();
-                    },
-                });
+                await this.server.notificationManager.runIntentionalOp(stack.name, "", () =>
+                    deployStackWithRollback({
+                        isAdd: input.isAdd,
+                        deploy: async () => {
+                            execResult = await stack.deployHeadless();
+                        },
+                        rollback: async () => {
+                            try {
+                                await stack.deleteHeadless({ forceCleanup: true });
+                            } catch (cleanupError) {
+                                log.error(
+                                    "stack-service",
+                                    `Rollback of '${stack.name}' failed: ${cleanupError}`,
+                                );
+                            }
+                            this.server.sendStackList();
+                        },
+                    }),
+                );
                 logServiceEvent(stack.name, "", "deploy", trigger, true);
+                this.server.notificationManager
+                    ?.notifyStackLifecycle({
+                        stackName: stack.name,
+                        action: "deploy",
+                        trigger,
+                    })
+                    .catch(() => {});
             }
 
             this.server.sendStackList();
@@ -188,12 +197,17 @@ export class StackService {
             const stack = await Stack.getStack(this.server, stackName);
             let execResult: HeadlessExecResult;
             try {
-                execResult = await stack.deleteHeadless();
+                execResult = await this.server.notificationManager.runIntentionalOp(
+                    stack.name,
+                    "",
+                    () => stack.deleteHeadless(),
+                );
             } catch (e) {
                 this.server.sendStackList();
                 throw e;
             }
             await this.server.autoUpdateManager.deleteSettings(stack.name);
+            this.server.notificationManager.deleteStackMute(stack.name);
             this.server.sendStackList();
             return { execResult };
         }
@@ -214,38 +228,72 @@ export class StackService {
             const stack = await Stack.getStack(this.server, stackName);
             let execResult: HeadlessExecResult;
             try {
-                switch (action) {
-                    case "deploy":
-                        execResult = await stack.deployHeadless();
-                        break;
-                    case "start":
-                        execResult = await stack.startHeadless();
-                        break;
-                    case "stop":
-                        execResult = await stack.stopHeadless();
-                        break;
-                    case "restart":
-                        execResult = await stack.restartHeadless();
-                        break;
-                    case "down":
-                        execResult = await stack.downHeadless();
-                        break;
-                    case "update":
-                        execResult = await stack.updateHeadless(
-                            Boolean(options.pruneAfterUpdate),
-                            Boolean(options.pruneAllAfterUpdate),
-                        );
-                        break;
-                    default:
-                        throw new ValidationError(`Unsupported stack action: ${String(action)}`);
-                }
+                execResult = await this.server.notificationManager.runIntentionalOp(
+                    stack.name,
+                    "",
+                    async () => {
+                        switch (action) {
+                            case "deploy":
+                                return await stack.deployHeadless();
+                            case "start":
+                                return await stack.startHeadless();
+                            case "stop":
+                                return await stack.stopHeadless();
+                            case "restart":
+                                return await stack.restartHeadless();
+                            case "down":
+                                return await stack.downHeadless();
+                            case "update":
+                                return await stack.updateHeadless(
+                                    Boolean(options.pruneAfterUpdate),
+                                    Boolean(options.pruneAllAfterUpdate),
+                                );
+                            default:
+                                throw new ValidationError(
+                                    `Unsupported stack action: ${String(action)}`,
+                                );
+                        }
+                    },
+                );
             } catch (err) {
                 if (!(err instanceof ValidationError)) {
                     logServiceEvent(stack.name, "", action, trigger, false);
+                    if (action === "update") {
+                        this.server.notificationManager
+                            ?.notifyUpdateOutcome({
+                                stackName: stack.name,
+                                trigger,
+                                success: false,
+                                errorMessage: err instanceof Error ? err.message : String(err),
+                            })
+                            .catch(() => {});
+                    }
                 }
                 throw err;
             }
             logServiceEvent(stack.name, "", action, trigger, true);
+            if (action === "update") {
+                this.server.notificationManager
+                    ?.notifyUpdateOutcome({
+                        stackName: stack.name,
+                        trigger,
+                        success: true,
+                    })
+                    .catch(() => {});
+            } else if (
+                action === "deploy" ||
+                action === "start" ||
+                action === "stop" ||
+                action === "down"
+            ) {
+                this.server.notificationManager
+                    ?.notifyStackLifecycle({
+                        stackName: stack.name,
+                        action,
+                        trigger,
+                    })
+                    .catch(() => {});
+            }
             this.server.sendStackList();
             return { execResult };
         }
@@ -306,36 +354,69 @@ export class StackService {
             const stack = await Stack.getStack(this.server, stackName);
             let execResult: HeadlessExecResult;
             try {
-                switch (action) {
-                    case "start":
-                        execResult = await stack.startServiceHeadless(serviceName);
-                        break;
-                    case "stop":
-                        execResult = await stack.stopServiceHeadless(serviceName);
-                        break;
-                    case "restart":
-                        execResult = await stack.restartServiceHeadless(serviceName);
-                        break;
-                    case "recreate":
-                        execResult = await stack.recreateServiceHeadless(serviceName);
-                        break;
-                    case "update":
-                        execResult = await stack.updateServiceHeadless(
-                            serviceName,
-                            Boolean(options.pruneAfterUpdate),
-                            Boolean(options.pruneAllAfterUpdate),
-                        );
-                        break;
-                    default:
-                        throw new ValidationError(`Unsupported service action: ${String(action)}`);
-                }
+                execResult = await this.server.notificationManager.runIntentionalOp(
+                    stack.name,
+                    serviceName,
+                    async () => {
+                        switch (action) {
+                            case "start":
+                                return await stack.startServiceHeadless(serviceName);
+                            case "stop":
+                                return await stack.stopServiceHeadless(serviceName);
+                            case "restart":
+                                return await stack.restartServiceHeadless(serviceName);
+                            case "recreate":
+                                return await stack.recreateServiceHeadless(serviceName);
+                            case "update":
+                                return await stack.updateServiceHeadless(
+                                    serviceName,
+                                    Boolean(options.pruneAfterUpdate),
+                                    Boolean(options.pruneAllAfterUpdate),
+                                );
+                            default:
+                                throw new ValidationError(
+                                    `Unsupported service action: ${String(action)}`,
+                                );
+                        }
+                    },
+                );
             } catch (err) {
                 if (!(err instanceof ValidationError)) {
                     logServiceEvent(stack.name, serviceName, action, trigger, false);
+                    if (action === "update") {
+                        this.server.notificationManager
+                            ?.notifyUpdateOutcome({
+                                stackName: stack.name,
+                                serviceName,
+                                trigger,
+                                success: false,
+                                errorMessage: err instanceof Error ? err.message : String(err),
+                            })
+                            .catch(() => {});
+                    }
                 }
                 throw err;
             }
             logServiceEvent(stack.name, serviceName, action, trigger, true);
+            if (action === "update") {
+                this.server.notificationManager
+                    ?.notifyUpdateOutcome({
+                        stackName: stack.name,
+                        serviceName,
+                        trigger,
+                        success: true,
+                    })
+                    .catch(() => {});
+            } else if (action === "start" || action === "stop") {
+                this.server.notificationManager
+                    ?.notifyStackLifecycle({
+                        stackName: stack.name,
+                        serviceName,
+                        action,
+                        trigger,
+                    })
+                    .catch(() => {});
+            }
             this.server.sendStackList();
             return { execResult };
         }
@@ -512,5 +593,36 @@ export class StackService {
             [stackName, { mode: settings.mode, schedule: settings.schedule ?? null }],
             15_000,
         );
+    }
+
+    async getStackNotificationSettings(
+        host: string,
+        stackName: string,
+    ): Promise<{ muted: boolean }> {
+        if (isLocalHost(host)) {
+            return this.server.notificationManager.getStackSettings(stackName);
+        }
+
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            settings?: { muted: boolean };
+        }>(host, "getStackNotificationSettings", [stackName], 15_000);
+        return res.settings ?? { muted: false };
+    }
+
+    async setStackNotificationSettings(
+        host: string,
+        stackName: string,
+        muted: boolean,
+    ): Promise<{ muted: boolean }> {
+        if (isLocalHost(host)) {
+            return this.server.notificationManager.setStackMuted(stackName, muted);
+        }
+
+        const res = await this.server.hostPool.callHost<{
+            ok: boolean;
+            settings?: { muted: boolean };
+        }>(host, "setStackNotificationSettings", [stackName, { muted }], 15_000);
+        return res.settings ?? { muted };
     }
 }

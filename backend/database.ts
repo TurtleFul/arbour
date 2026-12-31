@@ -11,6 +11,7 @@ import migration0001 from "./db/migrations/0001_stack_auto_update.sql" with { ty
 import migration0002 from "./db/migrations/0002_service_event_log.sql" with { type: "text" };
 import migration0003 from "./db/migrations/0003_api_oauth.sql" with { type: "text" };
 import migration0004 from "./db/migrations/0004_indexes.sql" with { type: "text" };
+import migration0005 from "./db/migrations/0005_stack_notifications.sql" with { type: "text" };
 import { pruneOldServiceEvents } from "./service-event-logger";
 
 const MIGRATIONS: { version: number; name: string; sql: string }[] = [
@@ -19,6 +20,7 @@ const MIGRATIONS: { version: number; name: string; sql: string }[] = [
     { version: 2, name: "0002_service_event_log", sql: migration0002 },
     { version: 3, name: "0003_api_oauth", sql: migration0003 },
     { version: 4, name: "0004_indexes", sql: migration0004 },
+    { version: 5, name: "0005_stack_notifications", sql: migration0005 },
 ];
 
 interface DBConfig {

@@ -162,6 +162,14 @@ export class StackAutoUpdateManager {
         } catch (e) {
             log.error("autoUpdate", `Scheduled update failed for stack '${stackName}': ${e}`);
             logServiceEvent(stackName, "", "update", trigger, false);
+            this.server.notificationManager
+                ?.notifyUpdateOutcome({
+                    stackName,
+                    trigger,
+                    success: false,
+                    errorMessage: e instanceof Error ? e.message : String(e),
+                })
+                .catch(() => {});
         }
     }
 
@@ -178,8 +186,22 @@ export class StackAutoUpdateManager {
 
         let anyUpdated = false;
         for (const serviceData of services) {
-            const updated = await stack.autoUpdateService(serviceData.name);
+            const updated = this.server.notificationManager
+                ? await this.server.notificationManager.runIntentionalOp(
+                      stack.name,
+                      serviceData.name,
+                      () => stack.autoUpdateService(serviceData.name),
+                  )
+                : await stack.autoUpdateService(serviceData.name);
             logServiceEvent(stack.name, serviceData.name, "update", trigger, updated);
+            this.server.notificationManager
+                ?.notifyUpdateOutcome({
+                    stackName: stack.name,
+                    serviceName: serviceData.name,
+                    trigger,
+                    success: updated,
+                })
+                .catch(() => {});
             if (updated) {
                 anyUpdated = true;
             }

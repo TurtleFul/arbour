@@ -74,7 +74,7 @@ export class Settings {
         Settings.deleteCache([key]);
     }
 
-    static readonly INTERNAL_KEYS = new Set(["jwtSecret"]);
+    static readonly INTERNAL_KEYS = new Set(["jwtSecret", "notificationsConfig"]);
 
     static async getSettings(type: string): Promise<LooseObject> {
         const rows = getDb()

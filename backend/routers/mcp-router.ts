@@ -584,6 +584,176 @@ function createScopedMcpServer(server: ArbourServer, scopes: ApiScope[]): McpSer
         );
     }
 
+    if (has("notifications:read")) {
+        mcp.registerTool(
+            "get_notification_settings",
+            {
+                title: "Get Notification Settings",
+                description:
+                    "Get Arbour notification settings (ntfy, generic webhook, event toggles, cooldown) with secrets masked.",
+                inputSchema: {},
+                annotations: {
+                    readOnlyHint: true,
+                    idempotentHint: true,
+                    openWorldHint: false,
+                },
+            },
+            async () =>
+                runTool(async () => ({
+                    settings: await server.notificationManager.getPublicSettings(),
+                })),
+        );
+
+        mcp.registerTool(
+            "get_stack_notification_settings",
+            {
+                title: "Get Stack Notification Settings",
+                description: "Check whether notifications are muted for a specific stack.",
+                inputSchema: {
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
+                    name: z.string().min(1).describe("Stack name"),
+                },
+                annotations: {
+                    readOnlyHint: true,
+                    idempotentHint: true,
+                    openWorldHint: false,
+                },
+            },
+            async ({ host, name }) =>
+                runTool(async () => ({
+                    host,
+                    name,
+                    settings: await server.stackService.getStackNotificationSettings(host, name),
+                })),
+        );
+    }
+
+    if (has("notifications:write")) {
+        mcp.registerTool(
+            "update_notification_settings",
+            {
+                title: "Update Notification Settings",
+                description:
+                    "Update Arbour notification settings (master toggle, cooldown, event toggles, ntfy config, webhook config). Omit secret fields to keep existing values; pass empty string to clear.",
+                inputSchema: {
+                    enabled: z.boolean().optional(),
+                    cooldownMinutes: z.number().int().min(0).max(1440).optional(),
+                    events: z
+                        .object({
+                            stackUpDown: z.boolean().optional(),
+                            containerCrash: z.boolean().optional(),
+                            containerUnhealthy: z.boolean().optional(),
+                            containerRecovered: z.boolean().optional(),
+                            imageUpdateAvailable: z.boolean().optional(),
+                            updateSucceeded: z.boolean().optional(),
+                            updateFailed: z.boolean().optional(),
+                            selfUpdate: z.boolean().optional(),
+                            hostStatus: z.boolean().optional(),
+                        })
+                        .optional(),
+                    ntfy: z
+                        .object({
+                            enabled: z.boolean().optional(),
+                            serverUrl: z.string().optional(),
+                            topic: z.string().optional(),
+                            authType: z.enum(["none", "token", "basic"]).optional(),
+                            token: z.string().optional(),
+                            username: z.string().optional(),
+                            password: z.string().optional(),
+                            priority: z
+                                .enum(["auto", "min", "low", "default", "high", "urgent"])
+                                .optional(),
+                            clickBaseUrl: z.string().optional(),
+                        })
+                        .optional(),
+                    webhook: z
+                        .object({
+                            enabled: z.boolean().optional(),
+                            url: z.string().optional(),
+                            authHeader: z.string().optional(),
+                            signingSecret: z.string().optional(),
+                            customHeaders: z
+                                .array(
+                                    z.object({
+                                        name: z.string(),
+                                        value: z.string(),
+                                    }),
+                                )
+                                .optional(),
+                        })
+                        .optional(),
+                },
+                annotations: {
+                    readOnlyHint: false,
+                    destructiveHint: false,
+                    idempotentHint: true,
+                    openWorldHint: false,
+                },
+            },
+            async (input) =>
+                runTool(async () => ({
+                    settings: await server.notificationManager.setSettings(input),
+                })),
+        );
+
+        mcp.registerTool(
+            "test_notification",
+            {
+                title: "Test Notification",
+                description:
+                    "Send a test notification via a configured provider ('ntfy' or 'webhook').",
+                inputSchema: {
+                    provider: z.enum(["ntfy", "webhook"]).describe("Provider to test"),
+                },
+                annotations: {
+                    readOnlyHint: false,
+                    destructiveHint: false,
+                    idempotentHint: false,
+                    openWorldHint: true,
+                },
+            },
+            async ({ provider }) =>
+                runTool(async () => ({
+                    result: await server.notificationManager.testProvider(provider),
+                })),
+        );
+
+        mcp.registerTool(
+            "set_stack_notification_settings",
+            {
+                title: "Set Stack Notification Settings",
+                description: "Mute or unmute notifications for a specific stack.",
+                inputSchema: {
+                    host: z
+                        .string()
+                        .default("local")
+                        .describe("Host identifier ('local' or remote host endpoint)"),
+                    name: z.string().min(1).describe("Stack name"),
+                    muted: z.boolean().describe("Whether notifications are muted for this stack"),
+                },
+                annotations: {
+                    readOnlyHint: false,
+                    destructiveHint: false,
+                    idempotentHint: true,
+                    openWorldHint: false,
+                },
+            },
+            async ({ host, name, muted }) =>
+                runTool(async () => ({
+                    host,
+                    name,
+                    settings: await server.stackService.setStackNotificationSettings(
+                        host,
+                        name,
+                        muted,
+                    ),
+                })),
+        );
+    }
+
     return mcp;
 }
 

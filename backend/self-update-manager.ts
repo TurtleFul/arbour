@@ -204,6 +204,14 @@ export class SelfUpdateManager {
             result.status === "succeeded",
         );
 
+        this.server.notificationManager
+            ?.notifySelfUpdate({
+                state: result.status,
+                trigger: result.trigger,
+                reason: result.reason,
+            })
+            .catch(() => {});
+
         const pending = (await Settings.get(SETTING_PENDING_ROLLOUT)) as PendingRolloutState | null;
         await Settings.set(SETTING_PENDING_ROLLOUT, "", "self-update");
 
@@ -294,6 +302,14 @@ export class SelfUpdateManager {
             }
             this.remoteImageDigest = info.remoteDigest;
             this.updateAvailable = info.isImageUpdateAvailable();
+            if (this.updateAvailable) {
+                this.server.notificationManager
+                    ?.notifySelfUpdate({
+                        state: "available",
+                        remoteDigest: this.remoteImageDigest,
+                    })
+                    .catch(() => {});
+            }
             return this.updateAvailable;
         } catch (e) {
             log.warn("selfUpdate", `Failed to check remote Arbour image digest: ${e}`);

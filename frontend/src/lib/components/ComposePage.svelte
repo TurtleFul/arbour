@@ -79,6 +79,8 @@
     let autoUpdateMode = $state<AutoUpdateMode>("disabled");
     let autoUpdateCustomSchedule = $state("");
     let autoUpdateSaving = $state(false);
+    let stackNotificationsMuted = $state(false);
+    let stackNotificationsSaving = $state(false);
     let serviceStats = $state<Record<string, unknown> | undefined>(undefined);
     let yamlCopied = $state(false);
     let logTimestampMode = $state<"full" | "short" | "none">(
@@ -337,6 +339,7 @@
                     yamlCodeChange();
                     processing = false;
                     loadAutoUpdateSettings();
+                    loadStackNotificationSettings();
                 } else {
                     loadError = true;
                     processing = false;
@@ -355,6 +358,40 @@
                 if (res.ok && res.settings) {
                     autoUpdateMode = res.settings.mode;
                     autoUpdateCustomSchedule = res.settings.schedule ?? "";
+                }
+            },
+        );
+    }
+
+    function loadStackNotificationSettings() {
+        socketStore.emitAgent(
+            endpoint,
+            "getStackNotificationSettings",
+            stack.name,
+            (res: SocketRes & { settings?: { muted: boolean } }) => {
+                if (res.ok && res.settings) {
+                    stackNotificationsMuted = Boolean(res.settings.muted);
+                }
+            },
+        );
+    }
+
+    function saveStackNotificationMuted(muted: boolean) {
+        const previous = stackNotificationsMuted;
+        stackNotificationsMuted = muted;
+        stackNotificationsSaving = true;
+        socketStore.emitAgent(
+            endpoint,
+            "setStackNotificationSettings",
+            stack.name,
+            { muted },
+            (res: SocketRes & { settings?: { muted: boolean } }) => {
+                stackNotificationsSaving = false;
+                socketStore.toastRes(res);
+                if (!res.ok) {
+                    stackNotificationsMuted = previous;
+                } else if (res.settings) {
+                    stackNotificationsMuted = Boolean(res.settings.muted);
                 }
             },
         );
@@ -990,6 +1027,28 @@
                             <Icon name="floppy-disk" />
                             {$t("saveSettings")}
                         </button>
+                    </div>
+                {/if}
+
+                <!-- Per-stack notification mute (only shown when global notifications are enabled) -->
+                {#if !isAdd && socketStore.info.notificationsEnabled}
+                    <h4 class="mb-3">{$t("notifications")}</h4>
+                    <div class="shadow-box big-padding mb-3">
+                        <div class="form-check form-switch">
+                            <input
+                                id="stackNotificationsMuted"
+                                class="form-check-input"
+                                type="checkbox"
+                                checked={stackNotificationsMuted}
+                                disabled={stackNotificationsSaving}
+                                onchange={(e) =>
+                                    saveStackNotificationMuted(e.currentTarget.checked)}
+                            />
+                            <label for="stackNotificationsMuted" class="form-check-label">
+                                {$t("muteStackNotifications")}
+                            </label>
+                        </div>
+                        <div class="form-text">{$t("muteStackNotificationsHint")}</div>
                     </div>
                 {/if}
             {/if}

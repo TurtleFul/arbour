@@ -12,6 +12,7 @@
         general: $t("general"),
         appearance: $t("Appearance"),
         security: $t("Security"),
+        notifications: $t("notifications"),
         api: $t("apiMcp"),
         "release-notes": $t("Release Notes"),
         about: $t("About"),

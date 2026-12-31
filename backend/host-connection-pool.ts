@@ -5,6 +5,20 @@ import { agent as agentTable } from "./db/schema";
 import { Agent } from "./models/agent";
 import { log } from "./log";
 import type { LooseObject } from "../common/util-common";
+import type { NotificationPayload } from "../common/notifications";
+
+export interface HostNotificationCallbacks {
+    onHostStatusChange?: (
+        endpoint: string,
+        hostName: string,
+        status: "online" | "offline" | "connecting",
+    ) => void;
+    onRemoteNotificationEvent?: (
+        hostName: string,
+        endpoint: string,
+        payload: NotificationPayload,
+    ) => void;
+}
 
 export interface HostInfo {
     id: string;
@@ -30,6 +44,39 @@ interface PoolEntry {
  */
 export class HostConnectionPool {
     private entries: Map<string, PoolEntry> = new Map();
+    private notificationMonitoring = false;
+    private notificationCallbacks: HostNotificationCallbacks = {};
+
+    setNotificationCallbacks(callbacks: HostNotificationCallbacks): void {
+        this.notificationCallbacks = callbacks;
+    }
+
+    /**
+     * Keep persistent connections to all active remote hosts and subscribe to
+     * their forwarded notification events.
+     */
+    startNotificationMonitoring(): void {
+        this.notificationMonitoring = true;
+        // listHosts() initiates connections for any active remote agents and cleans up removed ones
+        this.listHosts();
+        for (const entry of this.entries.values()) {
+            if (entry.loggedIn && entry.client.connected) {
+                entry.client.emit("subscribeNotificationEvents");
+            }
+        }
+    }
+
+    stopNotificationMonitoring(): void {
+        if (!this.notificationMonitoring) {
+            return;
+        }
+        this.notificationMonitoring = false;
+        for (const entry of this.entries.values()) {
+            if (entry.loggedIn && entry.client.connected) {
+                entry.client.emit("unsubscribeNotificationEvents");
+            }
+        }
+    }
 
     /**
      * Return all configured hosts (local + remote) with live connection status.
@@ -188,6 +235,14 @@ export class HostConnectionPool {
                         entry.loggedIn = true;
                         entry.status = "online";
                         log.info("host-pool", `Connected and authenticated to host '${endpoint}'`);
+                        if (this.notificationMonitoring) {
+                            client.emit("subscribeNotificationEvents");
+                        }
+                        this.notificationCallbacks.onHostStatusChange?.(
+                            endpoint,
+                            agent.name || endpoint,
+                            "online",
+                        );
                         settleReady();
                     } else {
                         entry.loggedIn = false;
@@ -195,6 +250,11 @@ export class HostConnectionPool {
                         log.error(
                             "host-pool",
                             `Failed to authenticate to host '${endpoint}': ${res?.msg}`,
+                        );
+                        this.notificationCallbacks.onHostStatusChange?.(
+                            endpoint,
+                            agent.name || endpoint,
+                            "offline",
                         );
                         settleReady(
                             new Error(
@@ -215,6 +275,11 @@ export class HostConnectionPool {
             entry.loggedIn = false;
             entry.status = "offline";
             entry.readyPromise = null;
+            this.notificationCallbacks.onHostStatusChange?.(
+                endpoint,
+                agent.name || endpoint,
+                "offline",
+            );
             settleReady(new Error(`Disconnected from host '${endpoint}'`));
         });
 
@@ -222,7 +287,23 @@ export class HostConnectionPool {
             loginInFlight = false;
             entry.loggedIn = false;
             entry.status = "offline";
+            this.notificationCallbacks.onHostStatusChange?.(
+                endpoint,
+                agent.name || endpoint,
+                "offline",
+            );
             settleReady(new Error(`Unable to connect to host '${endpoint}': ${err.message}`));
+        });
+
+        client.on("notificationEvent", (payload: NotificationPayload) => {
+            if (!this.notificationMonitoring) {
+                return;
+            }
+            this.notificationCallbacks.onRemoteNotificationEvent?.(
+                agent.name || endpoint,
+                endpoint,
+                payload,
+            );
         });
 
         ensureReadyPromise();

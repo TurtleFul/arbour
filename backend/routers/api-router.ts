@@ -5,6 +5,10 @@ import type { AutoUpdateMode } from "../db/schema";
 import { Router } from "../router";
 import { ValidationError } from "../util-server";
 import type { ServiceAction, StackAction } from "../services/stack-service";
+import type {
+    NotificationProviderType,
+    NotificationSettingsUpdate,
+} from "../../common/notifications";
 import { getApiMcpSettings } from "../services/oauth-service";
 import { requireApiEnabled, requireOAuthBearer, resolvePublicBaseUrl } from "./oauth-router";
 import type { OAuthRequest } from "./oauth-router";
@@ -102,6 +106,10 @@ function buildOpenApiSpec(baseUrl: string, version: string) {
                                 "stacks:write":
                                     "Create, edit, deploy stacks and configure auto-update",
                                 "stacks:delete": "Delete stacks",
+                                "notifications:read":
+                                    "Read notification settings (secrets masked) and stack mute status",
+                                "notifications:write":
+                                    "Update notification settings, mute/unmute stacks, and send test notifications",
                             },
                         },
                     },
@@ -156,6 +164,32 @@ function buildOpenApiSpec(baseUrl: string, version: string) {
                 get: {
                     summary: "Fetch service lifecycle event history",
                     security: [{ oauth2: ["stacks:read"] }],
+                },
+            },
+            "/notifications/settings": {
+                get: {
+                    summary: "Get notification settings (secrets masked)",
+                    security: [{ oauth2: ["notifications:read"] }],
+                },
+                put: {
+                    summary: "Update notification settings",
+                    security: [{ oauth2: ["notifications:write"] }],
+                },
+            },
+            "/notifications/test": {
+                post: {
+                    summary: "Send a test notification to a configured provider (ntfy or webhook)",
+                    security: [{ oauth2: ["notifications:write"] }],
+                },
+            },
+            "/hosts/{host}/stacks/{name}/notifications": {
+                get: {
+                    summary: "Get per-stack notification mute setting",
+                    security: [{ oauth2: ["notifications:read"] }],
+                },
+                put: {
+                    summary: "Mute or unmute notifications for a stack",
+                    security: [{ oauth2: ["notifications:write"] }],
                 },
             },
             "/hosts/{host}/stacks/{name}/stats": {
@@ -529,6 +563,105 @@ export class ApiRouter extends Router {
                     const schedule = typeof body.schedule === "string" ? body.schedule : null;
                     await server.stackService.setAutoUpdate(host, name, { mode, schedule });
                     res.json({ ok: true, data: { host, name, settings: { mode, schedule } } });
+                } catch (err) {
+                    sendApiError(res, err);
+                }
+            },
+        );
+
+        // Notification settings
+        router.get(
+            "/api/v1/notifications/settings",
+            requireOAuthBearer(["notifications:read"]),
+            async (_req: OAuthRequest, res) => {
+                try {
+                    const settings = await server.notificationManager.getPublicSettings();
+                    res.json({ ok: true, data: { settings } });
+                } catch (err) {
+                    sendApiError(res, err);
+                }
+            },
+        );
+
+        router.put(
+            "/api/v1/notifications/settings",
+            requireOAuthBearer(["notifications:write"]),
+            jsonParser,
+            async (req: OAuthRequest, res) => {
+                try {
+                    const body = (req.body ?? {}) as NotificationSettingsUpdate;
+                    const settings = await server.notificationManager.setSettings(body);
+                    res.json({ ok: true, data: { settings } });
+                } catch (err) {
+                    sendApiError(res, err);
+                }
+            },
+        );
+
+        router.post(
+            "/api/v1/notifications/test",
+            requireOAuthBearer(["notifications:write"]),
+            jsonParser,
+            async (req: OAuthRequest, res) => {
+                try {
+                    const body = (req.body ?? {}) as {
+                        provider?: unknown;
+                        settings?: NotificationSettingsUpdate;
+                    };
+                    if (body.provider !== "ntfy" && body.provider !== "webhook") {
+                        throw new ValidationError("provider must be 'ntfy' or 'webhook'");
+                    }
+                    const result = await server.notificationManager.testProvider(
+                        body.provider as NotificationProviderType,
+                        body.settings,
+                    );
+                    res.status(result.ok ? 200 : 502).json({
+                        ok: result.ok,
+                        data: { result },
+                    });
+                } catch (err) {
+                    sendApiError(res, err);
+                }
+            },
+        );
+
+        // Per-stack notification mute settings
+        router.get(
+            "/api/v1/hosts/:host/stacks/:name/notifications",
+            requireOAuthBearer(["notifications:read"]),
+            async (req: OAuthRequest, res) => {
+                try {
+                    const host = decodeURIComponent(String(req.params.host));
+                    const name = decodeURIComponent(String(req.params.name));
+                    const settings = await server.stackService.getStackNotificationSettings(
+                        host,
+                        name,
+                    );
+                    res.json({ ok: true, data: { host, name, settings } });
+                } catch (err) {
+                    sendApiError(res, err);
+                }
+            },
+        );
+
+        router.put(
+            "/api/v1/hosts/:host/stacks/:name/notifications",
+            requireOAuthBearer(["notifications:write"]),
+            jsonParser,
+            async (req: OAuthRequest, res) => {
+                try {
+                    const host = decodeURIComponent(String(req.params.host));
+                    const name = decodeURIComponent(String(req.params.name));
+                    const body = (req.body ?? {}) as Record<string, unknown>;
+                    if (typeof body.muted !== "boolean") {
+                        throw new ValidationError("muted must be a boolean");
+                    }
+                    const settings = await server.stackService.setStackNotificationSettings(
+                        host,
+                        name,
+                        body.muted,
+                    );
+                    res.json({ ok: true, data: { host, name, settings } });
                 } catch (err) {
                     sendApiError(res, err);
                 }

@@ -25,6 +25,7 @@ The [documentation index](docs/README.md) also covers image updates, additional 
 - Start, stop, restart, update, and delete stacks
 - Per-service operations — start, stop, restart, update individual services
 - Automatic image updates — immediate or scheduled, configurable per stack
+- Notifications & alerts — native `ntfy` and Generic Webhook support for crashes, unhealthy containers, updates, and host status, with per-stack muting
 - Stack importing — copy an existing Compose project into Arbour without restarting it
 - Real-time container logs and terminal access
 - Service event history — lifecycle events recorded per container
